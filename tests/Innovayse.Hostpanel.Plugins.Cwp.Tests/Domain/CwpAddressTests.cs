@@ -63,6 +63,23 @@ public sealed class CwpAddressTests
         CwpAddress.IsOwnSessionUrl(url, "panel.example.test", "203.0.113.10").Should().Be(expected);
     }
 
+    /// <summary>Internationalised host names are compared in their punycode form and IPv6 addresses without brackets.</summary>
+    /// <param name="url">The address the panel returned.</param>
+    /// <param name="hostname">The host name of the server.</param>
+    /// <param name="ipAddress">The primary address of the server.</param>
+    /// <param name="expected">Whether it may be handed over.</param>
+    [Theory]
+    [InlineData("https://xn--bcher-kva.example:2083/acme", "bücher.example", null, true)]
+    [InlineData("https://bücher.example:2083/acme", "xn--bcher-kva.example", null, true)]
+    [InlineData("https://xn--bcher-kva.example:2083/acme", "buecher.example", null, false)]
+    [InlineData("https://[2001:db8::1]:2083/acme", "panel.example.test", "2001:db8::1", true)]
+    [InlineData("https://[2001:db8::1]:2083/acme", "panel.example.test", "[2001:db8::1]", true)]
+    [InlineData("https://[2001:db8::2]:2083/acme", "panel.example.test", "2001:db8::1", false)]
+    public void IsOwnSessionUrl_ComparesInternationalisedNamesAndIpv6Addresses(string url, string hostname, string? ipAddress, bool expected)
+    {
+        CwpAddress.IsOwnSessionUrl(url, hostname, ipAddress).Should().Be(expected);
+    }
+
     /// <summary>A saved whole number from 1 to 65535 is the sign-in page port.</summary>
     /// <param name="configured">The saved text.</param>
     /// <param name="expected">The port read.</param>

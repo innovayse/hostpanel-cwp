@@ -186,7 +186,8 @@ public sealed class CwpRefusalSettlingTests
             CwpOperation.Unsuspend => () => plugin.UnsuspendAccountAsync(new PanelAccountContext(server, service), CancellationToken.None),
             CwpOperation.Terminate => () => plugin.TerminateAccountAsync(new PanelTerminateContext(server, service, "cancelled"), CancellationToken.None),
             CwpOperation.ChangePackage => () => plugin.ChangePackageAsync(new PanelChangePackageContext(server, service, new PanelPackage("premium")), CancellationToken.None),
-            _ => () => plugin.ChangePasswordAsync(new PanelChangePasswordContext(server, service, "New-pass-0002"), CancellationToken.None),
+            CwpOperation.ChangePassword => () => plugin.ChangePasswordAsync(new PanelChangePasswordContext(server, service, "New-pass-0002"), CancellationToken.None),
+            _ => throw new ArgumentOutOfRangeException(nameof(operation), operation, "The operation has no run."),
         };
     }
 }
