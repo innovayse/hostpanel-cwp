@@ -1,0 +1,50 @@
+{
+  "manifestVersion": 2,
+  "id": "cwp",
+  "name": "Control Web Panel",
+  "version": "1.0.0",
+  "author": "Innovayse",
+  "description": "Hosting account provisioning on servers that run Control Web Panel (CWP): create, suspend, unsuspend, terminate, package and password changes, and single sign on.",
+  "type": "Provisioning",
+  "category": "Hosting / Provisioning",
+  "color": "#0369a1",
+  "tags": ["hosting", "provisioning", "cwp", "control-panel"],
+  "icon": "assets/icon.svg",
+  "entryPoint": "Innovayse.Hostpanel.Plugins.Cwp.Application.CwpProvisioningPlugin",
+  "sdkVersion": "1.0",
+  "license": "AGPL-3.0",
+  "minHostVersion": "0.4.0",
+  "permissions": [],
+  "documentationUrl": "https://github.com/innovayse/hostpanel-cwp#readme",
+  "supportUrl": "https://github.com/innovayse/hostpanel-cwp/issues",
+  "showInIntegrations": true,
+  "integrationsCategory": "Provisioning",
+  "capabilities": ["provisioningPanel"],
+  "serverModules": ["cwp7"],
+  "settings": [
+    {
+      "key": "user_panel_port",
+      "label": "setting.userPanelPort",
+      "type": "number",
+      "required": false,
+      "description": "setting.userPanelPort.help",
+      "default": "2083",
+      "min": 1,
+      "max": 65535
+    }
+  ],
+  "locales": {
+    "en": {
+      "setting.userPanelPort": "Sign-in page port",
+      "setting.userPanelPort.help": "The port of the panel's sign-in page for account owners, shown to clients as the panel address. Defaults to 2083."
+    },
+    "ru": {
+      "setting.userPanelPort": "Порт страницы входа",
+      "setting.userPanelPort.help": "Порт страницы входа в панель для владельцев аккаунтов, который показывается клиентам как адрес панели. По умолчанию 2083."
+    },
+    "hy": {
+      "setting.userPanelPort": "Մուտքի էջի պորտ",
+      "setting.userPanelPort.help": "Վահանակի մուտքի էջի պորտը հաշիվների տերերի համար, որը ցուցադրվում է հաճախորդներին որպես վահանակի հասցե։ Լռելյայն՝ 2083։"
+    }
+  }
+}
