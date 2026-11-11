@@ -14,9 +14,9 @@ The plugin implements `IProvisioningPanelPlugin` and serves the server module `c
 | Create | Adds the account on `/v1/account`. The user name is the reference. A panel that refuses a repeat is asked about the account, and an account that is already there is answered as already applied with its domain. |
 | Suspend, unsuspend | Act on `/v1/account`. A refusal is settled by reading the account: one already in the wanted state is a success. |
 | Terminate | Deletes the account. An account that is already gone is answered as already applied, never as not found. |
-| Change package, change password | Call `/v1/changepack` and `/v1/changepass`. An account the panel does not hold is answered as not found. |
-| Single sign on | Asks `/v1/user_session` and hands over the address only when the entry is exactly the asked account. |
-| Test connection | Lists the hosting packages on `/v1/packages`. Connected, authentication failed (the panel refused the key), not configured (no key saved) or unreachable (no answer, or an answer that is not the panel's API). The panel has no version call, so a connected test reports no version and no account count. |
+| Change package, change password | Call `/v1/changepack` and `/v1/changepass`. An account the panel does not hold is answered as not found. A refused package change is read against the package the panel reports for the account (the `package` member of `/v1/accountdetail`): an account already on the package is answered as already applied. That member name is the one the create call uses and has not been confirmed against a live server. When the panel sends no package, the refusal stands as a refusal with the reason `Other`. |
+| Single sign on | Asks `/v1/user_session` and hands over the address only when the entry is exactly the asked account and the address is `https`, has no user information and is on the server's own host name or address. |
+| Test connection | Lists the hosting packages on `/v1/packages`. Connected, authentication failed (the panel refused the call), not configured (no key saved) or unreachable (no answer, or an answer that is not the panel's API). The panel has no version call, so a connected test reports no version and no account count. The panel refuses a wrong key and an address that is not allowed for the key in the same way, and the plugin does not read the panel's sentence to tell them apart, so both are reported as authentication failed. The server id is logged when the panel refuses. |
 | Usage, account listing | Not supported: the panel's API reports no usage figures and does not enable an account list. |
 
 A refusal, a missing account and an unsupported operation are outcomes. The plugin throws only when it does not know what happened: the server could not be reached, the answer was empty or was not the panel's JSON, or a refusal could not be checked against the account. The panel's own sentence, the API key and passwords never appear in a result or a log line.
@@ -28,11 +28,27 @@ A refusal, a missing account and an unsupported operation are outcomes. The plug
 3. In the admin panel open **Plugins**, upload the zip, then restart the server from the banner.
 4. Open **Integrations**, find Control Web Panel and enable it. Add servers of the CWP7 module: the server's access hash is the panel's API key, and its port (default 2304) and SSL switch decide the API address.
 
+### Changes from the built in provider
+
+Operators and the host change in these ways when a server moves from the provider built into the host to this plugin:
+
+* **Contact address.** A new account gets `{username}@{domain}` as its contact address, as before. The client's own email address is not sent to the panel.
+* **API port.** The host wide `Cwp7ApiPort` option is gone. The port is on the server card, and a server with none saved uses 2304. Operators who changed the option must put the port on each server.
+* **Scheme.** The API address is `https` or `http` according to the server's SSL switch. The built in provider always used `https`.
+* **Refusals.** A refusal is no longer an exception. It is a `PanelRefusalReason`, and the plugin settles it by reading the account, so a repeat of a create, suspend, unsuspend, terminate or package change after a lost answer is a success. Only the reason `Other` is reported, because the panel does not say why it refused. A page that is not the panel's JSON, an error status, or a refusal whose account lookup cannot be read throws, and the host retries.
+* **Sign-in page port.** The host wide `Cwp7UserPanelPort` option is the plugin setting `user_panel_port` below.
+* **Credentials.** The built in provider's `GetCredentials` is gone: the contract has no such operation. The host keeps the user name as the reference and shows the sign-in page address that create returns as `ControlPanelUrl`. The password is never read back, as before.
+* **Connection test.** It reports no account count. The built in test reported the number of packages as the account count, which was not one.
+
 ### Settings
 
 | Key | Type | Required | Meaning |
 |---|---|---|---|
 | `user_panel_port` | number | no | The port of the panel's sign-in page for account owners, shown to clients as the panel address. Defaults to 2083. |
+
+## Host version
+
+`minHostVersion` in `plugin.json` is `0.4.0`, the value the other Hostpanel plugins carry. It must be raised to the first host version that loads panel plugins (`IProvisioningPanelPlugin`, `IPanelTransport` and `serverModules`) once there is one. The host does not load them yet, so this plugin does nothing on a host today.
 
 ## Develop
 
@@ -75,4 +91,4 @@ One-time repository setup, by name only:
 
 ## Licence
 
-GNU Affero General Public License v3.0 or later, the same as Hostpanel, whose code this plugin continues. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+`AGPL-3.0`, the GNU Affero General Public License version 3, the same identifier as the `license` member of `plugin.json` and as the other Hostpanel plugins; the code continues Hostpanel's. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

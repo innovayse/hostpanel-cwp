@@ -42,6 +42,14 @@ public sealed class CwpAccountLookupReaderTests
         lookup.Account.Suspended.Should().BeTrue();
     }
 
+    /// <summary>The package of an account is read when the panel sends it, and is null when it does not.</summary>
+    [Fact]
+    public void Read_Package_IsReadWhenSent()
+    {
+        CwpAccountLookupReader.Read(PanelBodies.PremiumAccount, "acme").Account!.Package.Should().Be("premium");
+        CwpAccountLookupReader.Read(PanelBodies.ActiveAccount, "acme").Account!.Package.Should().BeNull();
+    }
+
     /// <summary>An account sent without a domain has an empty one.</summary>
     [Fact]
     public void Read_NoDomain_IsEmpty()

@@ -59,7 +59,7 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
             context.Username,
             context.Password,
             context.Package.Name,
-            ContactEmail(context),
+            CwpAccountDefaults.PlaceholderEmail(context.Username, context.DomainName),
             CwpAccountDefaults.InodeLimit,
             CwpAccountDefaults.ProcessLimit,
             CwpAccountDefaults.OpenFileLimit,
@@ -79,8 +79,10 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
             case CwpLookupOutcome.Found:
                 _logger.LogInformation("CWP account for service {ServiceId} already exists.", context.Service.ServiceId);
                 var existing = lookup.Account!;
+
+                // The reference is the user name the host chose, not the panel's spelling of it, so it stays stable across retries.
                 return PanelCreateResult.AlreadyExists(
-                    existing.User,
+                    context.Username,
                     string.IsNullOrEmpty(existing.Domain) ? null : existing.Domain,
                     connection.UserPanelUrl);
             case CwpLookupOutcome.NotFound:
@@ -110,7 +112,7 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
 
         var lookup = await _api.FindAccountAsync(connection, username, ct);
         return AfterRefusal(
-            "suspend",
+            CwpOperation.Suspend,
             context.Service,
             lookup,
             PanelActionResult.NotFound(),
@@ -136,7 +138,7 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
 
         var lookup = await _api.FindAccountAsync(connection, username, ct);
         return AfterRefusal(
-            "unsuspend",
+            CwpOperation.Unsuspend,
             context.Service,
             lookup,
             PanelActionResult.NotFound(),
@@ -163,10 +165,14 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
         }
 
         var lookup = await _api.FindAccountAsync(connection, username, ct);
-        return AfterRefusal("terminate", context.Service, lookup, PanelActionResult.AlreadyDone(), _ => null);
+        return AfterRefusal(CwpOperation.Terminate, context.Service, lookup, PanelActionResult.AlreadyDone(), _ => null);
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// A refusal is read against the package the panel reports for the account: an account already on the package is
+    /// already applied. A panel that sends no package leaves that undecided, and the refusal then stands.
+    /// </remarks>
     public async Task<PanelActionResult> ChangePackageAsync(PanelChangePackageContext context, CancellationToken ct)
     {
         var username = Reference(context.Service);
@@ -185,7 +191,14 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
         }
 
         var lookup = await _api.FindAccountAsync(connection, username, ct);
-        return AfterRefusal("change package", context.Service, lookup, PanelActionResult.NotFound(), _ => null);
+        return AfterRefusal(
+            CwpOperation.ChangePackage,
+            context.Service,
+            lookup,
+            PanelActionResult.NotFound(),
+            account => string.Equals(account.Package, context.Package.Name, StringComparison.OrdinalIgnoreCase)
+                ? PanelActionResult.AlreadyDone()
+                : null);
     }
 
     /// <inheritdoc/>
@@ -206,7 +219,7 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
         }
 
         var lookup = await _api.FindAccountAsync(connection, username, ct);
-        return AfterRefusal("change password", context.Service, lookup, PanelActionResult.NotFound(), _ => null);
+        return AfterRefusal(CwpOperation.ChangePassword, context.Service, lookup, PanelActionResult.NotFound(), _ => null);
     }
 
     /// <inheritdoc/>
@@ -223,7 +236,14 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
         var url = await _api.CreateSessionUrlAsync(connection, username, ct);
         if (url is not null)
         {
-            return PanelSsoResult.Issued(url);
+            // The address is the panel's answer, and a client is sent to it: it is handed over only on the server's own host.
+            if (CwpAddress.IsOwnSessionUrl(url, context.Server.Hostname, context.Server.IpAddress))
+            {
+                return PanelSsoResult.Issued(url);
+            }
+
+            _logger.LogWarning("CWP returned a sign-in link on another host for service {ServiceId}.", context.Service.ServiceId);
+            return PanelSsoResult.Refused(PanelRefusalReason.Other);
         }
 
         var lookup = await _api.FindAccountAsync(connection, username, ct);
@@ -260,9 +280,15 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
             var reply = await _api.ListPackagesAsync(Connect(server), ct);
 
             // The panel has no version call and does not enable an account list, so a connected test reports neither.
-            return reply == CwpReplyKind.Accepted
-                ? PanelConnectionTestResult.Connected(null, null)
-                : PanelConnectionTestResult.Failed(PanelConnectionOutcome.AuthenticationFailed);
+            if (reply == CwpReplyKind.Accepted)
+            {
+                return PanelConnectionTestResult.Connected(null, null);
+            }
+
+            // The panel refuses a wrong key and an address that is not allowed for the key in the same way, so both are
+            // reported as a failed authentication; the panel's sentence is not read to tell them apart.
+            _logger.LogWarning("CWP refused the connection test for server {ServerId}.", server.ServerId);
+            return PanelConnectionTestResult.Failed(PanelConnectionOutcome.AuthenticationFailed);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
@@ -306,18 +332,8 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
         return string.IsNullOrWhiteSpace(service.ProvisioningRef) ? null : service.ProvisioningRef;
     }
 
-    /// <summary>Picks the contact address of a new account: the client's own, or one made from the user name and the domain.</summary>
-    /// <param name="context">The create context.</param>
-    /// <returns>The address.</returns>
-    private static string ContactEmail(PanelCreateAccountContext context)
-    {
-        return string.IsNullOrWhiteSpace(context.Client.Email)
-            ? $"{context.Username}@{context.DomainName}"
-            : context.Client.Email;
-    }
-
     /// <summary>Settles an action the panel refused by reading what the panel holds.</summary>
-    /// <param name="operation">The operation's name, for the log line.</param>
+    /// <param name="operation">The operation, for the log line.</param>
     /// <param name="service">The service, for the log line.</param>
     /// <param name="lookup">What the panel reported about the account after the refusal.</param>
     /// <param name="whenAbsent">The answer when the panel holds no such account.</param>
@@ -325,7 +341,7 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
     /// <returns>The answer, a refusal when the account exists and is not as asked.</returns>
     /// <exception cref="InvalidOperationException">The panel's answers did not settle whether the account exists.</exception>
     private PanelActionResult AfterRefusal(
-        string operation,
+        CwpOperation operation,
         PanelService service,
         CwpAccountLookup lookup,
         PanelActionResult whenAbsent,

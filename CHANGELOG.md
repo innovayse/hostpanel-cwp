@@ -16,5 +16,14 @@ First release as a separate plugin, moved out of the Hostpanel host.
 - Every request goes out through the host's `IPanelTransport`. A refusal is settled by asking the panel about the account, so a repeated create, suspend, unsuspend or terminate after a lost answer is a success.
 - The optional setting `user_panel_port` for the port of the sign-in page shown to clients, with English, Russian and Armenian texts.
 - Tests against an in-process stand-in panel, including the SDK's `ProvisioningContract` checks, and an architecture test for the layers.
+- Changes from the built in provider of the host:
+  - The contact address of a new account is `{username}@{domain}`, as before. The client's own email address is not sent to the panel.
+  - The host wide `Cwp7ApiPort` option is gone. The API port is on the server card, default 2304, so operators must put a changed port on each server.
+  - The API address is `https` or `http` by the server's SSL switch.
+  - A refusal is a `PanelRefusalReason` (only `Other`), settled by reading the account. A refused package change for an account already on the package is already applied when the panel reports its package. A reply that is not the panel's JSON, an error status, or an unreadable lookup throws.
+  - The host wide `Cwp7UserPanelPort` option is the plugin setting `user_panel_port`.
+  - `GetCredentials` is gone. The sign-in page address is returned as `ControlPanelUrl`.
+  - The connection test reports no account count, and a refusal is reported as authentication failed.
+  - A sign-in address is handed over only when it is `https`, has no user information and is on the server's own host.
 - Marketplace listing: tags in `plugin.json`, a cover and three screenshots in `screenshots/`, shipped in the package. The editable sources are in `design/`. `PluginListingTests` pins the tags and the images.
 - A signed release workflow with the key held in a protected environment.

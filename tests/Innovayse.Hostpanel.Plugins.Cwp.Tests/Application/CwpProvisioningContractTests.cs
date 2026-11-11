@@ -64,13 +64,14 @@ public sealed class CwpProvisioningContractTests
             harness.Plugin, new PanelTerminateContext(CwpSamples.Server(), CwpSamples.Service(), "cancelled"), 3, CancellationToken.None);
     }
 
-    /// <summary>Repeating a package change is a success every time, against a panel that accepts the repeat.</summary>
+    /// <summary>Repeating a package change is a success every time, even when the panel refuses the repeat.</summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
     public async Task ChangePackage_IsIdempotent()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.ChangePackage, StubReply.Json(PanelBodies.Ok));
+        harness.Panel.Script(CwpEndpoints.ChangePackage, StubReply.Json(PanelBodies.Ok), StubReply.Json(PanelBodies.Refused));
+        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.PremiumAccount));
 
         await ProvisioningContract.AssertChangePackageIsIdempotentAsync(
             harness.Plugin,

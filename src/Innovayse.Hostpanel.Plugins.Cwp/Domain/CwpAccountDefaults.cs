@@ -18,7 +18,7 @@ public static class CwpAccountDefaults
     /// <summary>The domain of the placeholder address the panel requires when a package is changed.</summary>
     public const string ChangeEmailDomain = "change.local";
 
-    /// <summary>Builds the placeholder address the panel's API demands but never mails.</summary>
+    /// <summary>Builds the placeholder address the panel's API demands but never mails. The host sends the same form for a new account, so the client's own address never reaches the panel.</summary>
     /// <param name="user">The account user name, used as the local part.</param>
     /// <param name="domain">The reserved placeholder domain.</param>
     /// <returns>The address.</returns>

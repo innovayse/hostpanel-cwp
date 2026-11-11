@@ -18,6 +18,9 @@ public static class PanelBodies
     /// <summary>An account detail for an active account.</summary>
     public const string ActiveAccount = """{"status":"OK","msj":{"user":"acme","domain":"existing.example.com","suspended":"0"}}""";
 
+    /// <summary>An account detail for an active account on the package <c>premium</c>, with the user name spelled in capitals.</summary>
+    public const string PremiumAccount = """{"status":"OK","msj":{"user":"ACME","domain":"existing.example.com","suspended":"0","package":"premium"}}""";
+
     /// <summary>An account detail for a suspended account.</summary>
     public const string SuspendedAccount = """{"status":"OK","msj":{"user":"acme","domain":"existing.example.com","suspended":"1"}}""";
 

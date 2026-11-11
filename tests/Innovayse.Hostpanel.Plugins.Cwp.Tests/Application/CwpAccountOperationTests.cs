@@ -46,24 +46,12 @@ public sealed class CwpAccountOperationTests
         request.Form["user"].Should().Be(CwpSamples.Username);
         request.Form["pass"].Should().Be(CwpSamples.Password);
         request.Form["package"].Should().Be("default");
-        request.Form["email"].Should().Be("owner@example.com");
+        request.Form["email"].Should().Be("acme@example.com", "the address is made from the user name and the domain, as the built in provider did");
+        request.Body.Should().NotContain("owner", "the client's own address never reaches the panel");
         request.Form["inode"].Should().Be("0");
         request.Form["limit_nproc"].Should().Be("40");
         request.Form["limit_nofile"].Should().Be("150");
         request.Form["server_ips"].Should().Be(CwpSamples.IpAddress);
-    }
-
-    /// <summary>A client with no address of its own gets one made from the user name and the domain.</summary>
-    /// <returns>A task that completes when the test has run.</returns>
-    [Fact]
-    public async Task CreateAccount_ClientWithoutAnEmail_UsesAnAddressMadeFromTheAccount()
-    {
-        var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Ok));
-
-        await harness.Plugin.CreateAccountAsync(CwpSamples.CreateContext(clientEmail: null), CancellationToken.None);
-
-        harness.Panel.Requests.Should().ContainSingle().Which.Form["email"].Should().Be("acme@example.com");
     }
 
     /// <summary>The saved port and the saved SSL switch of the server decide the address of the API.</summary>

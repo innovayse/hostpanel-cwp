@@ -58,7 +58,12 @@ internal static class CwpAccountLookupReader
         }
 
         var suspended = entry.TryGetProperty(CwpWireFields.Suspended, out var flag) && IsFlagSet(flag);
-        return CwpAccountLookup.Found(new CwpAccountDetail(user, ReadString(entry, CwpWireFields.Domain) ?? string.Empty, suspended));
+        var detail = new CwpAccountDetail(
+            user,
+            ReadString(entry, CwpWireFields.Domain) ?? string.Empty,
+            suspended,
+            ReadString(entry, CwpWireFields.Package));
+        return CwpAccountLookup.Found(detail);
     }
 
     /// <summary>Matches a list payload against the asked user name.</summary>

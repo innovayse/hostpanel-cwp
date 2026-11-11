@@ -17,4 +17,7 @@ internal static class CwpWireFields
 
     /// <summary>The suspension flag of an account entry.</summary>
     public const string Suspended = "suspended";
+
+    /// <summary>The hosting package of an account entry.</summary>
+    public const string Package = "package";
 }

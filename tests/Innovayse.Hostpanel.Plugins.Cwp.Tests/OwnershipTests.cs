@@ -42,6 +42,16 @@ public sealed class OwnershipTests
         ReadRepositoryFile("README.md").Should().Contain("Owned and published by Innovayse");
     }
 
+    /// <summary>The README names the same licence identifier as the manifest, so the two cannot disagree.</summary>
+    [Fact]
+    public void Readme_NamesTheLicenceOfTheManifest()
+    {
+        using var manifest = System.Text.Json.JsonDocument.Parse(ReadRepositoryFile("plugin.json"));
+        var licence = manifest.RootElement.GetProperty("license").GetString();
+
+        ReadRepositoryFile("README.md").Should().Contain($"`{licence}`");
+    }
+
     /// <summary>The licence file is the AGPL, the same as the host the code came from.</summary>
     [Fact]
     public void Licence_IsTheAgpl()

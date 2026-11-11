@@ -45,6 +45,24 @@ public sealed class CwpAddressTests
         act.Should().Throw<ArgumentException>();
     }
 
+    /// <summary>A sign-in address is handed over only when it is https, has no user information and is on the server's own name or address.</summary>
+    /// <param name="url">The address the panel returned.</param>
+    /// <param name="expected">Whether it may be handed over.</param>
+    [Theory]
+    [InlineData("https://panel.example.test:2083/acme/?user_session=abc", true)]
+    [InlineData("https://PANEL.example.test:2083/acme", true)]
+    [InlineData("https://203.0.113.10:2083/acme", true)]
+    [InlineData("http://panel.example.test:2083/acme", false)]
+    [InlineData("https://elsewhere.example.net:2083/acme", false)]
+    [InlineData("https://panel.example.test.evil.example.net/acme", false)]
+    [InlineData("https://user:pass@panel.example.test:2083/acme", false)]
+    [InlineData("/acme/?user_session=abc", false)]
+    [InlineData("not an address", false)]
+    public void IsOwnSessionUrl_OnlyHttpsOnTheServersOwnHost(string url, bool expected)
+    {
+        CwpAddress.IsOwnSessionUrl(url, "panel.example.test", "203.0.113.10").Should().Be(expected);
+    }
+
     /// <summary>A saved whole number from 1 to 65535 is the sign-in page port.</summary>
     /// <param name="configured">The saved text.</param>
     /// <param name="expected">The port read.</param>
