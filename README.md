@@ -50,6 +50,8 @@ src/Innovayse.Hostpanel.Plugins.Cwp/         the plugin project: Domain, Applica
 tests/Innovayse.Hostpanel.Plugins.Cwp.Tests/ tests that mirror the layers, plus the SDK contract checks and the architecture test
 plugin.json                                  manifest version 2
 assets/icon.svg                              the plugin icon named by "icon" in plugin.json (plain SVG, no script or external reference)
+screenshots/                                 the cover and the screenshots the marketplace shows (WebP, at most 2 MiB each), shipped in the package
+design/                                      the editable SVG sources of the images (not packaged)
 scripts/package.sh                           stages the folder that is signed and zipped
 rules/                                       the house rules, read them before a change
 .github/workflows/                           ci.yml and release.yml
@@ -61,7 +63,7 @@ Dependencies point inward only: Infrastructure uses Application and Domain, Appl
 
 1. Bump `version` in `plugin.json` and `Version` in `src/Innovayse.Hostpanel.Plugins.Cwp/Innovayse.Hostpanel.Plugins.Cwp.csproj` (a test fails when they differ) and add a `CHANGELOG.md` section headed `## [X.Y.Z]` with at least 10 characters of notes: the file ships inside the package and the release stops without it.
 2. Merge, then push a tag `v<version>` that equals the manifest version.
-3. `release.yml` builds and tests without any secret, then a second job in the protected `release` environment signs the staged folder (the plugin assembly, `plugin.json`, `CHANGELOG.md`, `assets/icon.svg` and `LICENSE` only) and attaches the signed zip and its checksum to a GitHub release. A third job uploads that signed zip to the plugin marketplace.
+3. `release.yml` builds and tests without any secret, then a second job in the protected `release` environment signs the staged folder (the plugin assembly, `plugin.json`, `CHANGELOG.md`, `assets/icon.svg`, `screenshots/` and `LICENSE` only) and attaches the signed zip and its checksum to a GitHub release. A third job uploads that signed zip to the plugin marketplace.
 
 The signing tool is checked out from the public Hostpanel repository at the commit held in the repository variable `HOSTPANEL_SIGNER_REF`, so the format a package is signed in is the code the host verifies it with.
 

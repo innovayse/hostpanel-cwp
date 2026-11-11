@@ -16,4 +16,5 @@ First release as a separate plugin, moved out of the Hostpanel host.
 - Every request goes out through the host's `IPanelTransport`. A refusal is settled by asking the panel about the account, so a repeated create, suspend, unsuspend or terminate after a lost answer is a success.
 - The optional setting `user_panel_port` for the port of the sign-in page shown to clients, with English, Russian and Armenian texts.
 - Tests against an in-process stand-in panel, including the SDK's `ProvisioningContract` checks, and an architecture test for the layers.
+- Marketplace listing: tags in `plugin.json`, a cover and three screenshots in `screenshots/`, shipped in the package. The editable sources are in `design/`. `PluginListingTests` pins the tags and the images.
 - A signed release workflow with the key held in a protected environment.

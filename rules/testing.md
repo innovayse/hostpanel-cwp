@@ -14,7 +14,7 @@ Tests come with the code, in the same change.
 | `Architecture/` | the layer rule, below |
 | `Fixtures/` | the stand-in panel, the transport, the harness and the invented samples, documented like any other code |
 
-`PluginManifestTests`, `ReleaseMetadataTests` and `OwnershipTests` stay at the root of the test project.
+`PluginManifestTests`, `PluginListingTests`, `ReleaseMetadataTests` and `OwnershipTests` stay at the root of the test project.
 
 ## No network, no host, no mocks of our own code
 
