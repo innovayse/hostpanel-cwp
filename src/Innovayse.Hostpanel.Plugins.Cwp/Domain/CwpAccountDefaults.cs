@@ -23,8 +23,8 @@ public static class CwpAccountDefaults
     /// account gets its own user name and domain, so the client's real address never reaches the panel; a delete and a
     /// package change use the reserved domains above. The panel does not mail it.
     /// </summary>
-    /// <param name=user>The account user name, used as the local part.</param>
-    /// <param name=domain>The part after the at sign: the account's own domain on a create, a reserved domain otherwise.</param>
+    /// <param name="user">The account user name, used as the local part.</param>
+    /// <param name="domain">The part after the at sign: the account's own domain on a create, a reserved domain otherwise.</param>
     /// <returns>The address.</returns>
     public static string PlaceholderEmail(string user, string domain)
     {
