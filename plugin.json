@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "cwp",
   "name": "Control Web Panel",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Innovayse",
   "description": "Hosting account provisioning on servers that run Control Web Panel (CWP): create, suspend, unsuspend, terminate, package and password changes, and single sign on.",
   "type": "Provisioning",

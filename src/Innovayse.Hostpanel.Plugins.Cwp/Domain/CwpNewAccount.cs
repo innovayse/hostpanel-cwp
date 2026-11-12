@@ -1,4 +1,5 @@
 using System.Text;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 
 namespace Innovayse.Hostpanel.Plugins.Cwp.Domain;
 
@@ -30,7 +31,7 @@ public sealed record CwpNewAccount(
     {
         builder.Append("Domain = ").Append(Domain);
         builder.Append(", Username = ").Append(Username);
-        builder.Append(", Password = ***");
+        builder.Append(", Password = ").Append(SecretMask.Text);
         builder.Append(", Package = ").Append(Package);
         builder.Append(", Email = ").Append(Email);
         builder.Append(", InodeLimit = ").Append(InodeLimit);

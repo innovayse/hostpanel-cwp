@@ -6,6 +6,25 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1]
+
+### Changed
+
+- Built on `Hostpanel.Sdk` 3.7.0, pinned to `[3.7.0]`.
+- Panel requests and answers go through `PluginHttp`: the request has a 30 second deadline, the body is limited to 8 MiB,
+  the final host is checked, and a refused or dropped connection, a timeout, an oversized answer or an answer from
+  another host is mapped to `HttpRequestException` or `InvalidOperationException` in one place, with a message that
+  holds no address.
+- The client is created with `IPanelTransport.CreateClient(server)`, so the operator's "accept a self signed
+  certificate" setting works for CWP servers.
+- The masked key and password print with `SecretMask.Text` instead of a private copy of the mask.
+
+### Added
+
+- Tests with the SDK contract checks `PluginHttpContract.AssertRedirectIsNotFollowedAsync` and
+  `PanelTransportContract.AssertSelfSignedIsRefusedByDefaultAsync` and
+  `AssertSelfSignedIsAcceptedForTheServerOnlyAsync`.
+
 ## [1.0.0]
 
 First release as a separate plugin, moved out of the Hostpanel host.
