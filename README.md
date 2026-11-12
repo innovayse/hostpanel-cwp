@@ -3,7 +3,7 @@
 [Hostpanel](https://github.com/innovayse/hostpanel) |
 [Documentation](https://hostpanel.innovayse.com/docs/)
 
-Owned and published by Innovayse. Hosting account provisioning on servers that run [Control Web Panel](https://control-webpanel.com) (CWP), for [Hostpanel](https://github.com/innovayse/hostpanel), as an installable provisioning plugin. It is built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.5.0) and does not reference the host.
+Owned and published by Innovayse. Hosting account provisioning on servers that run [Control Web Panel](https://control-webpanel.com) (CWP), for [Hostpanel](https://github.com/innovayse/hostpanel), as an installable provisioning plugin. It is built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.7.0) and does not reference the host.
 
 ## What it does
 
@@ -48,7 +48,7 @@ Operators and the host change in these ways when a server moves from the provide
 
 ## Host version
 
-`minHostVersion` in `plugin.json` is `0.4.0`, the value the other Hostpanel plugins carry. It must be raised to the first host version that loads panel plugins (`IProvisioningPanelPlugin`, `IPanelTransport` and `serverModules`) once there is one. The host does not load them yet, so this plugin does nothing on a host today.
+`minHostVersion` in `plugin.json` is `3.7.0`, because the plugin asks the transport for a client of one server with `IPanelTransport.CreateClient(server)`, so the operator's setting to accept a self signed certificate works for this panel. An older host has no such member.
 
 ## Develop
 

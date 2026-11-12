@@ -30,6 +30,19 @@ public sealed class StubPanelHandler : HttpMessageHandler
     /// <inheritdoc/>
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        var response = await AnswerAsync(request, cancellationToken);
+
+        // The host's transport names the request on the answer, and the plugin checks it.
+        response.RequestMessage = request;
+        return response;
+    }
+
+    /// <summary>Records a request and answers it from the script.</summary>
+    /// <param name="request">The request.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The scripted answer, or 404 when the path has no script.</returns>
+    private async Task<HttpResponseMessage> AnswerAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
         var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
         var uri = request.RequestUri ?? throw new InvalidOperationException("The request has no address.");
         _requests.Add(new RecordedRequest(uri.ToString(), uri.AbsolutePath, body));

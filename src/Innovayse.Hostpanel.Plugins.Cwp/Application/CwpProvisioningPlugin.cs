@@ -1,5 +1,6 @@
 using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.Cwp.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Cwp.Domain;
@@ -47,7 +48,7 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
         : base(PluginId, configuration, logger)
     {
         _logger = logger;
-        _api = new CwpApiClient(transport, logger);
+        _api = new CwpApiClient(transport, new PluginHttp(TimeProvider.System), logger);
     }
 
     /// <inheritdoc/>
@@ -321,7 +322,8 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
         return new CwpConnection(
             CwpAddress.BaseUrl(server.Hostname, apiPort, server.UseSsl),
             server.AccessHash,
-            CwpAddress.BaseUrl(server.Hostname, userPanelPort, useSsl: true));
+            CwpAddress.BaseUrl(server.Hostname, userPanelPort, useSsl: true),
+            server);
     }
 
     /// <summary>Reads the user name the host keeps as the reference of a service.</summary>

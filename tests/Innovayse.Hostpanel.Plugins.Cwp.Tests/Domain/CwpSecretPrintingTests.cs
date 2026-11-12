@@ -1,4 +1,5 @@
 using Innovayse.Hostpanel.Plugins.Cwp.Domain;
+using Innovayse.Hostpanel.Plugins.Cwp.Tests.Fixtures;
 
 namespace Innovayse.Hostpanel.Plugins.Cwp.Tests.Domain;
 
@@ -9,7 +10,11 @@ public sealed class CwpSecretPrintingTests
     [Fact]
     public void Connection_ToString_MasksTheKey()
     {
-        var connection = new CwpConnection("https://panel.example.test:2304", "key-value-0001", "https://panel.example.test:2083");
+        var connection = new CwpConnection(
+            "https://panel.example.test:2304",
+            "key-value-0001",
+            "https://panel.example.test:2083",
+            CwpSamples.Server());
 
         var printed = connection.ToString();
 

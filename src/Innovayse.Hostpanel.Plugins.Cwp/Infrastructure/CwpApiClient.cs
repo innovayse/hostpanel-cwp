@@ -1,3 +1,6 @@
+using System.Text;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.Cwp.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Cwp.Domain;
@@ -21,18 +24,29 @@ namespace Innovayse.Hostpanel.Plugins.Cwp.Infrastructure;
 /// </remarks>
 internal sealed class CwpApiClient : ICwpApi
 {
+    /// <summary>The largest answer the plugin reads, in bytes; a list of sessions stays well below it.</summary>
+    private const int MaxBodyBytes = 8 * 1024 * 1024;
+
+    /// <summary>How long one call may take, from the first byte sent to the last byte of the answer read.</summary>
+    private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
+
     /// <summary>The host's transport; it hands out a fresh client for each call.</summary>
     private readonly IPanelTransport _transport;
+
+    /// <summary>Sends the requests and reads the answers with a deadline, a size limit and one kind of fault.</summary>
+    private readonly PluginHttp _http;
 
     /// <summary>Structured logger for the outcome of each call.</summary>
     private readonly ILogger _logger;
 
     /// <summary>Initializes a new instance of the <see cref="CwpApiClient"/> class.</summary>
     /// <param name="transport">The host's transport.</param>
+    /// <param name="http">Sends the requests and reads the answers with a deadline and a size limit.</param>
     /// <param name="logger">Logger for the outcome of each call.</param>
-    public CwpApiClient(IPanelTransport transport, ILogger logger)
+    public CwpApiClient(IPanelTransport transport, PluginHttp http, ILogger logger)
     {
         _transport = transport;
+        _http = http;
         _logger = logger;
     }
 
@@ -40,7 +54,8 @@ internal sealed class CwpApiClient : ICwpApi
     public Task<CwpReplyKind> CreateAccountAsync(CwpConnection connection, CwpNewAccount account, CancellationToken ct)
     {
         return SendAsync(
-            connection.ApiUrl + CwpEndpoints.Account,
+            connection,
+            CwpEndpoints.Account,
             new CwpAccountForm
             {
                 Key = connection.ApiKey,
@@ -62,7 +77,8 @@ internal sealed class CwpApiClient : ICwpApi
     public Task<CwpReplyKind> SuspendAccountAsync(CwpConnection connection, string username, CancellationToken ct)
     {
         return SendAsync(
-            connection.ApiUrl + CwpEndpoints.Account,
+            connection,
+            CwpEndpoints.Account,
             new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.Suspend, User = username },
             ct);
     }
@@ -71,7 +87,8 @@ internal sealed class CwpApiClient : ICwpApi
     public Task<CwpReplyKind> UnsuspendAccountAsync(CwpConnection connection, string username, CancellationToken ct)
     {
         return SendAsync(
-            connection.ApiUrl + CwpEndpoints.Account,
+            connection,
+            CwpEndpoints.Account,
             new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.Unsuspend, User = username },
             ct);
     }
@@ -80,7 +97,8 @@ internal sealed class CwpApiClient : ICwpApi
     public Task<CwpReplyKind> TerminateAccountAsync(CwpConnection connection, string username, string email, CancellationToken ct)
     {
         return SendAsync(
-            connection.ApiUrl + CwpEndpoints.Account,
+            connection,
+            CwpEndpoints.Account,
             new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.Delete, User = username, Email = email },
             ct);
     }
@@ -89,7 +107,8 @@ internal sealed class CwpApiClient : ICwpApi
     public Task<CwpReplyKind> ChangePasswordAsync(CwpConnection connection, string username, string newPassword, CancellationToken ct)
     {
         return SendAsync(
-            connection.ApiUrl + CwpEndpoints.ChangePassword,
+            connection,
+            CwpEndpoints.ChangePassword,
             new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.Update, User = username, Pass = newPassword },
             ct);
     }
@@ -103,7 +122,8 @@ internal sealed class CwpApiClient : ICwpApi
         CancellationToken ct)
     {
         return SendAsync(
-            connection.ApiUrl + CwpEndpoints.ChangePackage,
+            connection,
+            CwpEndpoints.ChangePackage,
             new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.Update, User = username, Email = email, NewPackage = package },
             ct);
     }
@@ -112,7 +132,8 @@ internal sealed class CwpApiClient : ICwpApi
     public async Task<CwpAccountLookup> FindAccountAsync(CwpConnection connection, string username, CancellationToken ct)
     {
         var raw = await PostAsync(
-            connection.ApiUrl + CwpEndpoints.AccountDetail,
+            connection,
+            CwpEndpoints.AccountDetail,
             new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.List, User = username },
             ct);
         var lookup = CwpAccountLookupReader.Read(raw, username);
@@ -129,7 +150,8 @@ internal sealed class CwpApiClient : ICwpApi
     public async Task<string?> CreateSessionUrlAsync(CwpConnection connection, string username, CancellationToken ct)
     {
         var raw = await PostAsync(
-            connection.ApiUrl + CwpEndpoints.UserSession,
+            connection,
+            CwpEndpoints.UserSession,
             new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.List, User = username },
             ct);
         var url = CwpSessionReader.ReadUrl(raw, username);
@@ -146,21 +168,27 @@ internal sealed class CwpApiClient : ICwpApi
     public Task<CwpReplyKind> ListPackagesAsync(CwpConnection connection, CancellationToken ct)
     {
         return SendAsync(
-            connection.ApiUrl + CwpEndpoints.Packages,
+            connection,
+            CwpEndpoints.Packages,
             new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.List },
             ct);
     }
 
     /// <summary>Posts a form and reads the verdict of the answer.</summary>
-    /// <param name="url">The absolute address of the endpoint; never logged.</param>
+    /// <param name="connection">Where and how to reach the panel.</param>
+    /// <param name="path">The path of the endpoint, appended to the API address.</param>
     /// <param name="form">The form fields.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Whether the panel accepted or refused.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
     /// <exception cref="InvalidOperationException">The answer was empty or was not the panel's API.</exception>
-    private async Task<CwpReplyKind> SendAsync(string url, CwpAccountForm form, CancellationToken ct)
+    private async Task<CwpReplyKind> SendAsync(
+        CwpConnection connection,
+        string path,
+        CwpAccountForm form,
+        CancellationToken ct)
     {
-        var raw = await PostAsync(url, form, ct);
+        var raw = await PostAsync(connection, path, form, ct);
         var kind = CwpReplyReader.ReadKind(raw);
 
         _logger.LogDebug("CWP {Action} answered {Kind}.", form.Action, kind);
@@ -168,19 +196,55 @@ internal sealed class CwpApiClient : ICwpApi
     }
 
     /// <summary>Posts a form on a client from the transport and reads the body of the answer.</summary>
-    /// <param name="url">The absolute address of the endpoint; never logged.</param>
+    /// <param name="connection">Where and how to reach the panel; its server decides how a certificate is treated.</param>
+    /// <param name="path">The path of the endpoint, appended to the API address; the address is never logged.</param>
     /// <param name="form">The form fields.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The response body.</returns>
-    /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
-    private async Task<string> PostAsync(string url, CwpAccountForm form, CancellationToken ct)
+    /// <exception cref="HttpRequestException">The request failed, timed out or the panel answered an error.</exception>
+    /// <exception cref="InvalidOperationException">The answer came from another host or was over the limit.</exception>
+    private async Task<string> PostAsync(
+        CwpConnection connection,
+        string path,
+        CwpAccountForm form,
+        CancellationToken ct)
     {
-        // The client is not disposed: the host owns the connection pool behind it.
-        var client = _transport.CreateClient();
+        // The client is not disposed: the host owns the connection pool behind it. It is asked for with the server, so
+        // the operator's "accept a self signed certificate" setting applies to this panel.
+        var client = _transport.CreateClient(connection.Server);
+        var address = new Uri(connection.ApiUrl + path);
         using var content = form.ToFormContent();
-        using var response = await client.PostAsync(url, content, ct);
-        response.EnsureSuccessStatusCode();
+        using var request = new HttpRequestMessage(HttpMethod.Post, address) { Content = content };
+        try
+        {
+            using var response = await _http.SendAsync(client, request, RequestTimeout, ct);
+            PluginHttp.EnsureFinalHost(response, address);
+            response.EnsureSuccessStatusCode();
 
-        return await response.Content.ReadAsStringAsync(ct);
+            var bytes = await _http.ReadBoundedAsync(response, MaxBodyBytes, RequestTimeout, ct);
+            return Encoding.UTF8.GetString(bytes);
+        }
+        catch (PluginHttpException ex)
+        {
+            throw Failure(ex);
+        }
+    }
+
+    /// <summary>
+    /// Turns a fault <see cref="PluginHttp"/> reported into the exception the port documents. The fault is dropped and
+    /// only its fixed message is kept, because it holds no address, query or header.
+    /// </summary>
+    /// <param name="fault">The fault.</param>
+    /// <returns>An <see cref="HttpRequestException"/> for a request that did not complete, otherwise an
+    /// <see cref="InvalidOperationException"/> for an answer that is not the panel's.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The fault is not a known kind.</exception>
+    private static Exception Failure(PluginHttpException fault)
+    {
+        return fault.Fault switch
+        {
+            PluginHttpFault.Transport or PluginHttpFault.TimedOut => new HttpRequestException(fault.Message),
+            PluginHttpFault.TooLarge or PluginHttpFault.UnexpectedHost => new InvalidOperationException(fault.Message),
+            _ => throw new ArgumentOutOfRangeException(nameof(fault), fault.Fault, "Unknown plugin HTTP fault."),
+        };
     }
 }
