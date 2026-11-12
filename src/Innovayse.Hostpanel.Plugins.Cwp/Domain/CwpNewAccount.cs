@@ -1,4 +1,5 @@
 using System.Text;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 
 namespace Innovayse.Hostpanel.Plugins.Cwp.Domain;
 

@@ -10,7 +10,7 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Changed
 
-- Built on `Hostpanel.Sdk` 3.7.0, pinned to `[3.7.0]`. The plugin needs a host of 3.7.0 or newer (`minHostVersion`).
+- Built on `Hostpanel.Sdk` 3.7.0, pinned to `[3.7.0]`.
 - Panel requests and answers go through `PluginHttp`: the request has a 30 second deadline, the body is limited to 8 MiB,
   the final host is checked, and a refused or dropped connection, a timeout, an oversized answer or an answer from
   another host is mapped to `HttpRequestException` or `InvalidOperationException` in one place, with a message that

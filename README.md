@@ -48,7 +48,7 @@ Operators and the host change in these ways when a server moves from the provide
 
 ## Host version
 
-`minHostVersion` in `plugin.json` is `3.7.0`, because the plugin asks the transport for a client of one server with `IPanelTransport.CreateClient(server)`, so the operator's setting to accept a self signed certificate works for this panel. An older host has no such member.
+`minHostVersion` in `plugin.json` is `0.4.0`, the value the other Hostpanel plugins carry. It must be raised to the first host version that loads panel plugins (`IProvisioningPanelPlugin`, `IPanelTransport` and `serverModules`) once there is one. The host does not load them yet, so this plugin does nothing on a host today.
 
 ## Develop
 
