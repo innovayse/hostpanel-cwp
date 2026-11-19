@@ -99,6 +99,22 @@ public sealed class CwpConnectionTestTests
         harness.Panel.Requests.Should().BeEmpty();
     }
 
+    /// <summary>A legacy server with only an API token is tested with that token, not reported as not configured.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task TestConnection_ServerHasOnlyAnApiToken_TestsWithTheToken()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.Packages, StubReply.Json(PanelBodies.Packages));
+        var server = CwpSamples.Server(accessHash: null, apiToken: "legacy-token-0001");
+
+        var result = await ProvisioningContract.AssertTestConnectionAnswersAsync(
+            harness.Plugin, new PanelTestConnectionContext(server), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelConnectionOutcome.Connected);
+        harness.Panel.Requests.Should().ContainSingle().Which.Form["key"].Should().Be("legacy-token-0001");
+    }
+
     /// <summary>A cancelled test is cancelled, not reported as an unreachable server.</summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
