@@ -26,7 +26,7 @@ A refusal, a missing account and an unsupported operation are outcomes. The plug
 1. Download `cwp-<version>.zip` and its `.sha256` file from the plugin page on the plugin marketplace or from the GitHub release. Check the download: `sha256sum -c cwp-<version>.zip.sha256`.
 2. Make the server trust the signing key published with the release. Add the public key under `PluginSigning:OperatorKeys`, then restart.
 3. In the admin panel open **Plugins**, upload the zip, then restart the server from the banner.
-4. Open **Integrations**, find Control Web Panel and enable it. Add servers of the CWP7 module: the server's access hash is the panel's API key, and its port (default 2304) and SSL switch decide the API address.
+4. Open **Integrations**, find Control Web Panel and enable it. Add servers of the CWP7 module: the server's access hash is the panel's API key (a server moved from the legacy CentOS Web Panel module may hold it as the API token, which is used when no access hash is saved), and its port (default 2304) and SSL switch decide the API address.
 
 ### Changes from the built in provider
 

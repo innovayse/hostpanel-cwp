@@ -271,7 +271,7 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
     public async Task<PanelConnectionTestResult> TestConnectionAsync(PanelTestConnectionContext context, CancellationToken ct)
     {
         var server = context.Server;
-        if (string.IsNullOrWhiteSpace(server.AccessHash))
+        if (CwpApiKey.Of(server) is null)
         {
             return PanelConnectionTestResult.Failed(PanelConnectionOutcome.NotConfigured);
         }
@@ -312,7 +312,8 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
     /// <exception cref="InvalidOperationException">The server has no API key saved.</exception>
     private CwpConnection Connect(PanelServerConnection server)
     {
-        if (string.IsNullOrWhiteSpace(server.AccessHash))
+        var apiKey = CwpApiKey.Of(server);
+        if (apiKey is null)
         {
             throw new InvalidOperationException(NoApiKey);
         }
@@ -321,7 +322,7 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
         var userPanelPort = CwpAddress.UserPanelPort(GetConfig(CwpConfigKeys.UserPanelPort));
         return new CwpConnection(
             CwpAddress.BaseUrl(server.Hostname, apiPort, server.UseSsl),
-            server.AccessHash,
+            apiKey,
             CwpAddress.BaseUrl(server.Hostname, userPanelPort, useSsl: true),
             server);
     }

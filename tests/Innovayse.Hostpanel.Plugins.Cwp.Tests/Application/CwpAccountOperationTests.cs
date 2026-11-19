@@ -68,6 +68,35 @@ public sealed class CwpAccountOperationTests
         harness.Panel.Requests.Should().ContainSingle().Which.Url.Should().Be("http://panel.example.test:2400/v1/account");
     }
 
+    /// <summary>A server saved under the legacy CentOS Web Panel module keeps its key as the API token, and that key is sent.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CreateAccount_ServerHasOnlyAnApiToken_SendsTheTokenAsTheKey()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Ok));
+        var server = CwpSamples.Server(accessHash: null, apiToken: "legacy-token-0001");
+        var context = CwpSamples.CreateContext() with { Server = server };
+
+        await harness.Plugin.CreateAccountAsync(context, CancellationToken.None);
+
+        harness.Panel.Requests.Should().ContainSingle().Which.Form["key"].Should().Be("legacy-token-0001");
+    }
+
+    /// <summary>A server that has both keeps using its access key.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CreateAccount_ServerHasBothKeys_SendsTheAccessKey()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Ok));
+        var context = CwpSamples.CreateContext() with { Server = CwpSamples.Server(apiToken: "legacy-token-0001") };
+
+        await harness.Plugin.CreateAccountAsync(context, CancellationToken.None);
+
+        harness.Panel.Requests.Should().ContainSingle().Which.Form["key"].Should().Be(CwpSamples.ApiKey);
+    }
+
     /// <summary>The saved sign-in page port shows in the address handed back to the client.</summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]

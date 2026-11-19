@@ -27,10 +27,11 @@ public static class CwpSamples
     /// <param name="port">The saved API port, or <see langword="null"/> for the plugin's default.</param>
     /// <param name="useSsl">Whether the panel's API is reached over HTTPS.</param>
     /// <param name="accessHash">The saved API key, or <see langword="null"/> for a server with none.</param>
+    /// <param name="apiToken">The saved API token, or <see langword="null"/> for a server with none.</param>
     /// <returns>The server.</returns>
-    public static PanelServerConnection Server(int? port = null, bool useSsl = true, string? accessHash = ApiKey)
+    public static PanelServerConnection Server(int? port = null, bool useSsl = true, string? accessHash = ApiKey, string? apiToken = null)
     {
-        return new PanelServerConnection(1, "sample-cwp", Hostname, IpAddress, port, useSsl, null, accessHash, null);
+        return new PanelServerConnection(1, "sample-cwp", Hostname, IpAddress, port, useSsl, null, accessHash, apiToken);
     }
 
     /// <summary>Builds the sample service.</summary>

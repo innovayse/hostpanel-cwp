@@ -6,6 +6,10 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- A server the host saved under the legacy CentOS Web Panel module, which keeps its key as the API token and no access key, is served like a CWP7 server: the API key is the access key, or the API token when no access key is saved. The host maps that module to `cwp7`.
+
 ## [1.0.1]
 
 ### Changed
