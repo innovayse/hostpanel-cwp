@@ -139,13 +139,14 @@ public sealed class CwpConnectionTestTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Packages, StubReply.Json(PanelBodies.Packages));
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.AccountList));
         var server = CwpSamples.Server(accessHash: null, apiToken: "legacy-token-0001");
 
         var result = await ProvisioningContract.AssertTestConnectionAnswersAsync(
             harness.Plugin, new PanelTestConnectionContext(server), CancellationToken.None);
 
         result.Outcome.Should().Be(PanelConnectionOutcome.Connected);
-        harness.Panel.Requests.Should().ContainSingle().Which.Form["key"].Should().Be("legacy-token-0001");
+        harness.Panel.Requests.Should().HaveCount(2).And.OnlyContain(request => request.Form["key"] == "legacy-token-0001");
     }
 
     /// <summary>A cancelled test is cancelled, not reported as an unreachable server.</summary>
