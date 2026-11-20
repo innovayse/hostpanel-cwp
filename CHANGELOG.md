@@ -20,7 +20,8 @@ All notable changes to this plugin are documented here. The format follows
 - A server saved under the legacy CentOS Web Panel module, which keeps its key as the API token and no access key, is served like a CWP7 server: the API key is the access key, or the API token when no access key is saved. The host maps that module to `cwp7`.
 - A new account gets the client's own email address as its contact address, not `user@domain`.
 - A create is refused with the reason `Other`, without calling the panel, when the client has no email address or the server has no IP address saved. The host name is no longer sent as the server address.
-- A delete and a package change no longer send an email address, because the panel's API does not ask for one on those calls.
+- A delete and a package change no longer send an email address, because the current API documentation lists only the user (and the package) for them and the host's contexts carry no client email. An older panel version that still demands one is noted in the README.
+- A malformed account list no longer fails the connection test after the package call succeeded: the test is connected, without a count.
 
 ### Removed
 

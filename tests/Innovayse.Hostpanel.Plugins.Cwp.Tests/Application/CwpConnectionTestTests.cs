@@ -46,6 +46,22 @@ public sealed class CwpConnectionTestTests
         result.AccountCount.Should().BeNull();
     }
 
+    /// <summary>A panel that answers the account list with a page that is not a list is still connected, without a count.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task TestConnection_AccountListIsMalformed_IsConnectedWithoutACount()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.Packages, StubReply.Json(PanelBodies.Packages));
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Html(PanelBodies.ErrorPage));
+
+        var result = await ProvisioningContract.AssertTestConnectionAnswersAsync(
+            harness.Plugin, new PanelTestConnectionContext(CwpSamples.Server()), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelConnectionOutcome.Connected);
+        result.AccountCount.Should().BeNull();
+    }
+
     /// <summary>A panel that refuses the key is an authentication failure, not an unreachable server.</summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]

@@ -36,6 +36,7 @@ A refusal, a missing account and an unsupported operation are outcomes. The plug
 Operators and the host change in these ways when a server moves from the provider built into the host to this plugin:
 
 * **Contact address.** A new account gets the client's own email address as its contact address. The built in provider sent `{username}@{domain}`. A client without an email address cannot be provisioned.
+* **Delete and package change.** Neither call sends an email address. The current CWP API documentation lists only `user` for a delete and `user` and `package` for a package change, and the host's terminate and package change contexts carry no client email, so none is invented. If an older CWP version answers "You must indicate an email" on these calls, the contract needs the client's email in those contexts, which is a change for the SDK. This has not been checked against a live panel.
 * **Server address.** The account is bound to the server's IP address. A server saved with only a host name is refused on a create, where the built in provider sent the host name.
 * **API port.** The host wide `Cwp7ApiPort` option is gone. The port is on the server card, and a server with none saved uses 2304. Operators who changed the option must put the port on each server.
 * **Scheme.** The API address is `https` or `http` according to the server's SSL switch. The built in provider always used `https`.

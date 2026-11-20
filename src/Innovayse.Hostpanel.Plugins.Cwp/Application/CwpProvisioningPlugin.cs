@@ -317,14 +317,15 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
 
         try
         {
-            var reply = await _api.ListPackagesAsync(Connect(server), ct);
+            var connection = Connect(server);
+            var reply = await _api.ListPackagesAsync(connection, ct);
 
             // The panel has no version call, so a connected test reports no version. The count is the length of the account
-            // list, left out when the panel refuses the list.
+            // list, left out when the panel refuses the list or answers it with something that is not a list: the key was
+            // already accepted by the package call, so the list cannot turn the test into a failure.
             if (reply == CwpReplyKind.Accepted)
             {
-                var accounts = await _api.ListAccountsAsync(Connect(server), ct);
-                return PanelConnectionTestResult.Connected(null, accounts?.Count);
+                return PanelConnectionTestResult.Connected(null, await CountAccountsAsync(connection, ct));
             }
 
             // The panel refuses a wrong key and an address that is not allowed for the key in the same way, so both are
@@ -368,6 +369,25 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
             .ToList();
         var next = start + page.Count;
         return PanelAccountListResult.Page(page, next < accounts.Count ? next.ToString(CultureInfo.InvariantCulture) : null);
+    }
+
+    /// <summary>Counts the accounts for the connection test.</summary>
+    /// <param name="connection">Where and how to reach the panel.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The number of accounts, or <see langword="null"/> when the panel refused the list or did not answer with one.</returns>
+    private async Task<int?> CountAccountsAsync(CwpConnection connection, CancellationToken ct)
+    {
+        try
+        {
+            var accounts = await _api.ListAccountsAsync(connection, ct);
+            return accounts?.Count;
+        }
+        catch (InvalidOperationException)
+        {
+            // An answer that is not a list says nothing against the key, which the package call already proved.
+            _logger.LogWarning("CWP answered the account list with something that is not a list.");
+            return null;
+        }
     }
 
     /// <summary>Builds the connection to a server from what the host saved for it and the plugin settings.</summary>
