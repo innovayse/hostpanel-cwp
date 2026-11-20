@@ -51,7 +51,7 @@ internal static class CwpAccountLookupReader
     /// <returns>Found when the entry is that account, otherwise not found.</returns>
     private static CwpAccountLookup Match(JsonElement entry, string username)
     {
-        var user = ReadString(entry, CwpWireFields.User);
+        var user = CwpJson.ReadString(entry, CwpWireFields.User);
         if (user is null || !string.Equals(user, username, StringComparison.OrdinalIgnoreCase))
         {
             return CwpAccountLookup.NotFound;
@@ -60,9 +60,9 @@ internal static class CwpAccountLookupReader
         var suspended = entry.TryGetProperty(CwpWireFields.Suspended, out var flag) && IsFlagSet(flag);
         var detail = new CwpAccountDetail(
             user,
-            ReadString(entry, CwpWireFields.Domain) ?? string.Empty,
+            CwpJson.ReadString(entry, CwpWireFields.Domain) ?? string.Empty,
             suspended,
-            ReadString(entry, CwpWireFields.Package));
+            CwpJson.ReadString(entry, CwpWireFields.Package));
         return CwpAccountLookup.Found(detail);
     }
 
@@ -87,17 +87,6 @@ internal static class CwpAccountLookupReader
         }
 
         return CwpAccountLookup.NotFound;
-    }
-
-    /// <summary>Reads a string member, tolerating a missing or non text value.</summary>
-    /// <param name="entry">The JSON object holding the member.</param>
-    /// <param name="name">The member name.</param>
-    /// <returns>The text, or <see langword="null"/> when the member is absent or not text.</returns>
-    private static string? ReadString(JsonElement entry, string name)
-    {
-        return entry.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
     }
 
     /// <summary>Reads a flag the panel spells as a number, a string or a boolean.</summary>

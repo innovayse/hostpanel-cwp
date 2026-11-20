@@ -24,6 +24,26 @@ public static class PanelBodies
     /// <summary>An account detail for a suspended account.</summary>
     public const string SuspendedAccount = """{"status":"OK","msj":{"user":"acme","domain":"existing.example.com","suspended":"1"}}""";
 
+    /// <summary>An account list with an active account, a suspended one and an entry with no user name.</summary>
+    public const string AccountList =
+        """
+        {"status":"OK","msj":[
+        {"username":"acme","domain":"acme.example.com","package_name":"default","status":"active"},
+        {"username":"globex","domain":"globex.example.com","package_name":"premium","status":"Suspended"},
+        {"domain":"orphan.example.com"}]}
+        """;
+
+    /// <summary>An account detail with the quota and usage figures, in megabytes, as the panel documents them.</summary>
+    public const string UsageDetail =
+        """
+        {"status":"OK","result":{"account_info":{"package_name":"default","space_disk":"1000","space_usage":"250",
+        "bandwidth":"0","bandwidth_used":"12","state":"active"}}}
+        """;
+
+    /// <summary>An account detail whose disk quota is a word, not a number.</summary>
+    public const string UnlimitedUsageDetail =
+        """{"status":"OK","result":{"account_info":{"space_disk":"unlimited","space_usage":3}}}""";
+
     /// <summary>A packages list with two entries.</summary>
     public const string Packages = """{"status":"OK","msj":[{"id":1},{"id":2}]}""";
 

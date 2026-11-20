@@ -46,8 +46,7 @@ public sealed class CwpAccountOperationTests
         request.Form["user"].Should().Be(CwpSamples.Username);
         request.Form["pass"].Should().Be(CwpSamples.Password);
         request.Form["package"].Should().Be("default");
-        request.Form["email"].Should().Be("acme@example.com", "the address is made from the user name and the domain, as the built in provider did");
-        request.Body.Should().NotContain("owner", "the client's own address never reaches the panel");
+        request.Form["email"].Should().Be("owner@example.com", "the account's contact address is the client's own");
         request.Form["inode"].Should().Be("0");
         request.Form["limit_nproc"].Should().Be("40");
         request.Form["limit_nofile"].Should().Be("150");
@@ -304,10 +303,10 @@ public sealed class CwpAccountOperationTests
         result.Outcome.Should().Be(PanelOperationOutcome.Refused);
     }
 
-    /// <summary>A terminate the panel accepts is a success and sends the placeholder address the panel demands.</summary>
+    /// <summary>A terminate the panel accepts is a success and sends the user name only, no invented address.</summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
-    public async Task TerminateAccount_PanelAccepts_SucceedsWithThePlaceholderAddress()
+    public async Task TerminateAccount_PanelAccepts_SucceedsAndSendsNoAddress()
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Ok));
@@ -318,7 +317,7 @@ public sealed class CwpAccountOperationTests
         result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         var form = harness.Panel.Requests.Should().ContainSingle().Which.Form;
         form["action"].Should().Be("del");
-        form["email"].Should().Be("acme@terminated.local");
+        form.Should().NotContainKey("email");
     }
 
     /// <summary>A terminate the panel refuses because the account is gone is already applied, never not found.</summary>
@@ -396,7 +395,7 @@ public sealed class CwpAccountOperationTests
         form["action"].Should().Be("udp");
         form["user"].Should().Be(CwpSamples.Username);
         form["newpackage"].Should().Be("premium");
-        form["email"].Should().Be("acme@change.local");
+        form.Should().NotContainKey("email");
     }
 
     /// <summary>A package change for an account the panel does not hold is not found.</summary>
@@ -540,31 +539,184 @@ public sealed class CwpAccountOperationTests
         harness.Panel.Requests.Should().BeEmpty();
     }
 
-    /// <summary>The panel reports no usage figures, so the operation is not supported.</summary>
+    /// <summary>A create for a client with no email address is refused before the panel is called, and no address is invented.</summary>
+    /// <param name="email">The client's address.</param>
     /// <returns>A task that completes when the test has run.</returns>
-    [Fact]
-    public async Task GetUsage_IsNotSupported()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    public async Task CreateAccount_ClientHasNoEmail_IsRefusedWithoutCallingThePanel(string? email)
     {
         var harness = new CwpHarness();
 
-        var result = await harness.Plugin.GetUsageAsync(CwpSamples.Account(), CancellationToken.None);
+        var result = await harness.Plugin.CreateAccountAsync(CwpSamples.CreateContext(email), CancellationToken.None);
 
-        result.Outcome.Should().Be(PanelOperationOutcome.NotSupported);
+        result.Outcome.Should().Be(PanelOperationOutcome.Refused);
+        result.Reason.Should().Be(PanelRefusalReason.Other);
         harness.Panel.Requests.Should().BeEmpty();
     }
 
-    /// <summary>The panel does not enable an account list, so listing is not supported.</summary>
+    /// <summary>A create for a server saved with only a host name is refused, because a host name is not an IP address.</summary>
+    /// <param name="ipAddress">The server's saved address.</param>
     /// <returns>A task that completes when the test has run.</returns>
-    [Fact]
-    public async Task ListAccounts_IsNotSupported()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task CreateAccount_ServerHasNoIpAddress_IsRefusedWithoutCallingThePanel(string? ipAddress)
     {
         var harness = new CwpHarness();
+        var context = CwpSamples.CreateContext() with { Server = CwpSamples.Server(ipAddress: ipAddress) };
+
+        var result = await harness.Plugin.CreateAccountAsync(context, CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Refused);
+        result.Reason.Should().Be(PanelRefusalReason.Other);
+        harness.Panel.Requests.Should().BeEmpty();
+    }
+
+    /// <summary>The saved process and open file limits are the ones sent on a create.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CreateAccount_SavedLimits_AreSent()
+    {
+        var harness = new CwpHarness(processLimit: "80", openFileLimit: "300");
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Ok));
+
+        await harness.Plugin.CreateAccountAsync(CwpSamples.CreateContext(), CancellationToken.None);
+
+        var form = harness.Panel.Requests.Should().ContainSingle().Which.Form;
+        form["limit_nproc"].Should().Be("80");
+        form["limit_nofile"].Should().Be("300");
+    }
+
+    /// <summary>A limit setting that is not a positive whole number falls back to the documented default.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CreateAccount_UnusableLimits_FallBackToTheDefaults()
+    {
+        var harness = new CwpHarness(processLimit: "-5", openFileLimit: "many");
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Ok));
+
+        await harness.Plugin.CreateAccountAsync(CwpSamples.CreateContext(), CancellationToken.None);
+
+        var form = harness.Panel.Requests.Should().ContainSingle().Which.Form;
+        form["limit_nproc"].Should().Be("40");
+        form["limit_nofile"].Should().Be("150");
+    }
+
+    /// <summary>The usage is read from the account detail, converted from megabytes to bytes, with a zero limit as no limit.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task GetUsage_PanelReportsFigures_ReturnsThemInBytes()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.UsageDetail));
+
+        var result = await harness.Plugin.GetUsageAsync(CwpSamples.Account(), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
+        var usage = result.Usage!;
+        usage.DiskUsedBytes.Should().Be(250L * 1024 * 1024);
+        usage.DiskLimitBytes.Should().Be(1000L * 1024 * 1024);
+        usage.BandwidthUsedBytes.Should().Be(12L * 1024 * 1024);
+        usage.BandwidthLimitBytes.Should().BeNull();
+        var form = harness.Panel.Requests.Should().ContainSingle().Which.Form;
+        form["action"].Should().Be("list");
+        form["user"].Should().Be(CwpSamples.Username);
+    }
+
+    /// <summary>A reply without usage for an account the panel does not hold is not found.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task GetUsage_NoAccount_ReturnsNotFound()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.NoAccount));
+
+        var result = await harness.Plugin.GetUsageAsync(CwpSamples.Account("ghost"), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
+    }
+
+    /// <summary>An account the panel holds but cannot report figures for leaves the state unknown, so the call throws.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task GetUsage_AccountWithoutFigures_Throws()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.ActiveAccount));
+
+        var act = () => harness.Plugin.GetUsageAsync(CwpSamples.Account(), CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    /// <summary>A service with no reference has no account to read usage for, and the panel is not called.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task GetUsage_ServiceHasNoReference_ReturnsNotFoundWithoutCallingThePanel()
+    {
+        var harness = new CwpHarness();
+
+        var result = await harness.Plugin.GetUsageAsync(CwpSamples.Account(null), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
+        harness.Panel.Requests.Should().BeEmpty();
+    }
+
+    /// <summary>The account list maps each named account, its state and package, and skips an entry with no user name.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task ListAccounts_PanelAnswersTheList_ReturnsTheNamedAccounts()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.AccountList));
 
         var result = await harness.Plugin.ListAccountsAsync(
             new PanelListAccountsContext(CwpSamples.Server(), null), CancellationToken.None);
 
-        result.Outcome.Should().Be(PanelOperationOutcome.NotSupported);
+        result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
+        result.NextCursor.Should().BeNull();
+        result.Accounts.Should().Equal(
+            new PanelAccount("acme", "acme.example.com", PanelAccountStatus.Active, "default", "https://panel.example.test:2083"),
+            new PanelAccount("globex", "globex.example.com", PanelAccountStatus.Suspended, "premium", "https://panel.example.test:2083"));
+        harness.Panel.Requests.Should().ContainSingle().Which.Form["action"].Should().Be("list");
+    }
+
+    /// <summary>A long list is handed over in pages of 50, each with the cursor of the next one, until the last has none.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task ListAccounts_MoreThanAPage_IsPagedByCursor()
+    {
+        var harness = new CwpHarness();
+        var entries = Enumerable.Range(1, 60).Select(number => "{\"username\":\"user" + number + "\",\"domain\":\"d" + number + ".example.com\"}");
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json("{\"status\":\"OK\",\"msj\":[" + string.Join(",", entries) + "]}"));
+
+        var first = await harness.Plugin.ListAccountsAsync(
+            new PanelListAccountsContext(CwpSamples.Server(), null), CancellationToken.None);
+        var second = await harness.Plugin.ListAccountsAsync(
+            new PanelListAccountsContext(CwpSamples.Server(), first.NextCursor), CancellationToken.None);
+
+        first.Accounts.Should().HaveCount(50);
+        first.NextCursor.Should().Be("50");
+        second.Accounts.Should().HaveCount(10);
+        second.Accounts[0].ProvisioningRef.Should().Be("user51");
+        second.NextCursor.Should().BeNull();
+    }
+
+    /// <summary>A list the panel refuses is a refusal with a reason and no panel text.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task ListAccounts_PanelRefuses_ReturnsRefused()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
+
+        var result = await harness.Plugin.ListAccountsAsync(
+            new PanelListAccountsContext(CwpSamples.Server(), null), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Refused);
+        result.Reason.Should().Be(PanelRefusalReason.Other);
         result.Accounts.Should().BeEmpty();
-        harness.Panel.Requests.Should().BeEmpty();
     }
 }

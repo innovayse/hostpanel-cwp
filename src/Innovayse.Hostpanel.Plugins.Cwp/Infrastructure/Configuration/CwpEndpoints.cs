@@ -3,7 +3,7 @@ namespace Innovayse.Hostpanel.Plugins.Cwp.Infrastructure.Configuration;
 /// <summary>The paths of the panel's REST API, appended to the server's API address.</summary>
 internal static class CwpEndpoints
 {
-    /// <summary>Create, suspend, unsuspend and delete an account.</summary>
+    /// <summary>Create, suspend, unsuspend, delete and list accounts.</summary>
     public const string Account = "/v1/account";
 
     /// <summary>Set the password of an account.</summary>

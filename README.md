@@ -11,13 +11,16 @@ The plugin implements `IProvisioningPanelPlugin` and serves the server module `c
 
 | Operation | How |
 |---|---|
-| Create | Adds the account on `/v1/account`. The user name is the reference. A panel that refuses a repeat is asked about the account, and an account that is already there is answered as already applied with its domain. |
+| Create | Adds the account on `/v1/account` with the client's own email address and the server's IP address. A create without either is refused with the reason `Other` before the panel is called. The process and open file limits come from the settings below. The user name is the reference. A panel that refuses a repeat is asked about the account, and an account that is already there is answered as already applied with its domain. |
 | Suspend, unsuspend | Act on `/v1/account`. A refusal is settled by reading the account: one already in the wanted state is a success. |
-| Terminate | Deletes the account. An account that is already gone is answered as already applied, never as not found. |
+| Terminate | Deletes the account, sending only the user name. An account that is already gone is answered as already applied, never as not found. |
 | Change package, change password | Call `/v1/changepack` and `/v1/changepass`. An account the panel does not hold is answered as not found. A refused package change is read against the package the panel reports for the account (the `package` member of `/v1/accountdetail`): an account already on the package is answered as already applied. That member name is the one the create call uses and has not been confirmed against a live server. When the panel sends no package, the refusal stands as a refusal with the reason `Other`. |
 | Single sign on | Asks `/v1/user_session` and hands over the address only when the entry is exactly the asked account and the address is `https`, has no user information and is on the server's own host name or address. |
-| Test connection | Lists the hosting packages on `/v1/packages`. Connected, authentication failed (the panel refused the call), not configured (no key saved) or unreachable (no answer, or an answer that is not the panel's API). The panel has no version call, so a connected test reports no version and no account count. The panel refuses a wrong key and an address that is not allowed for the key in the same way, and the plugin does not read the panel's sentence to tell them apart, so both are reported as authentication failed. The server id is logged when the panel refuses. |
-| Usage, account listing | Not supported: the panel's API reports no usage figures and does not enable an account list. |
+| Test connection | Lists the hosting packages on `/v1/packages`. Connected, authentication failed (the panel refused the call), not configured (no key saved) or unreachable (no answer, or an answer that is not the panel's API). The panel has no version call, so a connected test reports no version; it reports the number of accounts from the account list. The panel refuses a wrong key and an address that is not allowed for the key in the same way, and the plugin does not read the panel's sentence to tell them apart, so both are reported as authentication failed. The server id is logged when the panel refuses. |
+| Usage | Reads `account_info` of `/v1/accountdetail`: disk and bandwidth used and the limits, which the panel reports in megabytes. A limit of zero or a word such as unlimited is reported as no limit. An account the panel does not hold is answered as not found. |
+| Account listing | Reads the `list` action of `/v1/account`, which answers every account the key can see, and hands the host 50 at a time. The cursor is the position in that list, so an account made between two pages can shift the next one. |
+
+The usage and list shapes follow the panel's published API documentation and have not been run against a live server.
 
 A refusal, a missing account and an unsupported operation are outcomes. The plugin throws only when it does not know what happened: the server could not be reached, the answer was empty or was not the panel's JSON, or a refusal could not be checked against the account. The panel's own sentence, the API key and passwords never appear in a result or a log line.
 
@@ -32,19 +35,22 @@ A refusal, a missing account and an unsupported operation are outcomes. The plug
 
 Operators and the host change in these ways when a server moves from the provider built into the host to this plugin:
 
-* **Contact address.** A new account gets `{username}@{domain}` as its contact address, as before. The client's own email address is not sent to the panel.
+* **Contact address.** A new account gets the client's own email address as its contact address. The built in provider sent `{username}@{domain}`. A client without an email address cannot be provisioned.
+* **Server address.** The account is bound to the server's IP address. A server saved with only a host name is refused on a create, where the built in provider sent the host name.
 * **API port.** The host wide `Cwp7ApiPort` option is gone. The port is on the server card, and a server with none saved uses 2304. Operators who changed the option must put the port on each server.
 * **Scheme.** The API address is `https` or `http` according to the server's SSL switch. The built in provider always used `https`.
 * **Refusals.** A refusal is no longer an exception. It is a `PanelRefusalReason`, and the plugin settles it by reading the account, so a repeat of a create, suspend, unsuspend, terminate or package change after a lost answer is a success. Only the reason `Other` is reported, because the panel does not say why it refused. A page that is not the panel's JSON, an error status, or a refusal whose account lookup cannot be read throws, and the host retries.
 * **Sign-in page port.** The host wide `Cwp7UserPanelPort` option is the plugin setting `user_panel_port` below.
 * **Credentials.** The built in provider's `GetCredentials` is gone: the contract has no such operation. The host keeps the user name as the reference and shows the sign-in page address that create returns as `ControlPanelUrl`. The password is never read back, as before.
-* **Connection test.** It reports no account count. The built in test reported the number of packages as the account count, which was not one.
+* **Connection test.** It reports the number of accounts from the account list. The built in test reported the number of packages as the account count, which was not one.
 
 ### Settings
 
 | Key | Type | Required | Meaning |
 |---|---|---|---|
 | `user_panel_port` | number | no | The port of the panel's sign-in page for account owners, shown to clients as the panel address. Defaults to 2083. |
+| `process_limit` | number | no | The most processes a new account may run at once. Defaults to 40. |
+| `open_file_limit` | number | no | The most files a new account may hold open at once. Defaults to 150. |
 
 ## Host version
 
