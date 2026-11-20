@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "cwp",
   "name": "Control Web Panel",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "author": "Innovayse",
   "description": "Hosting account provisioning on servers that run Control Web Panel (CWP): create, suspend, unsuspend, terminate, package and password changes, and single sign on.",
   "type": "Provisioning",
@@ -31,20 +31,52 @@
       "default": "2083",
       "min": 1,
       "max": 65535
+    },
+    {
+      "key": "process_limit",
+      "label": "setting.processLimit",
+      "type": "number",
+      "required": false,
+      "description": "setting.processLimit.help",
+      "default": "40",
+      "min": 1,
+      "max": 100000
+    },
+    {
+      "key": "open_file_limit",
+      "label": "setting.openFileLimit",
+      "type": "number",
+      "required": false,
+      "description": "setting.openFileLimit.help",
+      "default": "150",
+      "min": 1,
+      "max": 1000000
     }
   ],
   "locales": {
     "en": {
       "setting.userPanelPort": "Sign-in page port",
-      "setting.userPanelPort.help": "The port of the panel's sign-in page for account owners, shown to clients as the panel address. Defaults to 2083."
+      "setting.userPanelPort.help": "The port of the panel's sign-in page for account owners, shown to clients as the panel address. Defaults to 2083.",
+      "setting.processLimit": "Process limit",
+      "setting.processLimit.help": "The most processes a new account may run at once. Defaults to 40.",
+      "setting.openFileLimit": "Open file limit",
+      "setting.openFileLimit.help": "The most files a new account may hold open at once. Defaults to 150."
     },
     "ru": {
       "setting.userPanelPort": "Порт страницы входа",
-      "setting.userPanelPort.help": "Порт страницы входа в панель для владельцев аккаунтов, который показывается клиентам как адрес панели. По умолчанию 2083."
+      "setting.userPanelPort.help": "Порт страницы входа в панель для владельцев аккаунтов, который показывается клиентам как адрес панели. По умолчанию 2083.",
+      "setting.processLimit": "Лимит процессов",
+      "setting.processLimit.help": "Наибольшее число процессов, которые новый аккаунт может запускать одновременно. По умолчанию 40.",
+      "setting.openFileLimit": "Лимит открытых файлов",
+      "setting.openFileLimit.help": "Наибольшее число файлов, которые новый аккаунт может держать открытыми одновременно. По умолчанию 150."
     },
     "hy": {
       "setting.userPanelPort": "Մուտքի էջի պորտ",
-      "setting.userPanelPort.help": "Վահանակի մուտքի էջի պորտը հաշիվների տերերի համար, որը ցուցադրվում է հաճախորդներին որպես վահանակի հասցե։ Լռելյայն՝ 2083։"
+      "setting.userPanelPort.help": "Վահանակի մուտքի էջի պորտը հաշիվների տերերի համար, որը ցուցադրվում է հաճախորդներին որպես վահանակի հասցե։ Լռելյայն՝ 2083։",
+      "setting.processLimit": "Գործընթացների սահման",
+      "setting.processLimit.help": "Նոր հաշվի միաժամանակ աշխատող գործընթացների առավելագույն թիվը։ Լռելյայն՝ 40։",
+      "setting.openFileLimit": "Բաց ֆայլերի սահման",
+      "setting.openFileLimit.help": "Նոր հաշվի միաժամանակ բաց պահվող ֆայլերի առավելագույն թիվը։ Լռելյայն՝ 150։"
     }
   }
 }

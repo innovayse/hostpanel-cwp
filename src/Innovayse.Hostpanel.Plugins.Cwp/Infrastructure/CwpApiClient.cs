@@ -94,12 +94,12 @@ internal sealed class CwpApiClient : ICwpApi
     }
 
     /// <inheritdoc/>
-    public Task<CwpReplyKind> TerminateAccountAsync(CwpConnection connection, string username, string email, CancellationToken ct)
+    public Task<CwpReplyKind> TerminateAccountAsync(CwpConnection connection, string username, CancellationToken ct)
     {
         return SendAsync(
             connection,
             CwpEndpoints.Account,
-            new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.Delete, User = username, Email = email },
+            new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.Delete, User = username },
             ct);
     }
 
@@ -114,17 +114,12 @@ internal sealed class CwpApiClient : ICwpApi
     }
 
     /// <inheritdoc/>
-    public Task<CwpReplyKind> ChangePackageAsync(
-        CwpConnection connection,
-        string username,
-        string email,
-        string package,
-        CancellationToken ct)
+    public Task<CwpReplyKind> ChangePackageAsync(CwpConnection connection, string username, string package, CancellationToken ct)
     {
         return SendAsync(
             connection,
             CwpEndpoints.ChangePackage,
-            new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.Update, User = username, Email = email, NewPackage = package },
+            new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.Update, User = username, NewPackage = package },
             ct);
     }
 
@@ -172,6 +167,31 @@ internal sealed class CwpApiClient : ICwpApi
             CwpEndpoints.Packages,
             new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.List },
             ct);
+    }
+
+    /// <inheritdoc/>
+    public async Task<CwpUsage?> ReadUsageAsync(CwpConnection connection, string username, CancellationToken ct)
+    {
+        var raw = await PostAsync(
+            connection,
+            CwpEndpoints.AccountDetail,
+            new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.List, User = username },
+            ct);
+        return CwpUsageReader.Read(raw);
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<CwpAccountDetail>?> ListAccountsAsync(CwpConnection connection, CancellationToken ct)
+    {
+        var raw = await PostAsync(
+            connection,
+            CwpEndpoints.Account,
+            new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.List },
+            ct);
+        var accounts = CwpAccountListReader.Read(raw);
+
+        _logger.LogDebug("CWP account list answered {Count} accounts.", accounts?.Count);
+        return accounts;
     }
 
     /// <summary>Posts a form and reads the verdict of the answer.</summary>

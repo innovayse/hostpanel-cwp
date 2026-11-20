@@ -111,14 +111,16 @@ public sealed partial class PluginManifestTests
     public void Settings_AreTypedAndOptional()
     {
         var manifest = ReadManifest();
-        var setting = manifest.Settings.Should().ContainSingle().Which;
 
         manifest.Fields.Should().BeEmpty();
-        setting.Type.Should().Be(PluginSettingType.Number);
-        setting.Required.Should().BeFalse();
-        setting.Default.Should().Be("2083");
-        setting.Min.Should().Be(1);
-        setting.Max.Should().Be(65535);
+        manifest.Settings.Should().HaveCount(3);
+        manifest.Settings.Should().OnlyContain(setting => setting.Type == PluginSettingType.Number && !setting.Required);
+        var port = manifest.Settings.Single(setting => setting.Key == "user_panel_port");
+        port.Default.Should().Be("2083");
+        port.Min.Should().Be(1);
+        port.Max.Should().Be(65535);
+        manifest.Settings.Single(setting => setting.Key == "process_limit").Default.Should().Be("40");
+        manifest.Settings.Single(setting => setting.Key == "open_file_limit").Default.Should().Be("150");
     }
 
     /// <summary>English, Russian and Armenian define the same keys.</summary>

@@ -6,9 +6,26 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0]
+
+### Added
+
+- Account listing through the `list` action of `/v1/account`. The host pages through it, 50 accounts at a time, and each account carries its domain, package, state and the sign-in page address.
+- Usage: disk and bandwidth figures, in bytes, read from the `account_info` of `/v1/accountdetail`. A limit of zero or a non numeric limit is reported as no limit.
+- The connection test reports the number of accounts on the server.
+- The settings `process_limit` and `open_file_limit` with the defaults 40 and 150, in English, Russian and Armenian.
+
 ### Changed
 
-- A server the host saved under the legacy CentOS Web Panel module, which keeps its key as the API token and no access key, is served like a CWP7 server: the API key is the access key, or the API token when no access key is saved. The host maps that module to `cwp7`.
+- A server saved under the legacy CentOS Web Panel module, which keeps its key as the API token and no access key, is served like a CWP7 server: the API key is the access key, or the API token when no access key is saved. The host maps that module to `cwp7`.
+- A new account gets the client's own email address as its contact address, not `user@domain`.
+- A create is refused with the reason `Other`, without calling the panel, when the client has no email address or the server has no IP address saved. The host name is no longer sent as the server address.
+- A delete and a package change no longer send an email address, because the current API documentation lists only the user (and the package) for them and the host's contexts carry no client email. An older panel version that still demands one is noted in the README.
+- A malformed account list no longer fails the connection test after the package call succeeded: the test is connected, without a count.
+
+### Removed
+
+- The placeholder addresses `terminated.local` and `change.local`, and the fixed process and open file limits.
 
 ## [1.0.1]
 

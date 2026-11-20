@@ -11,13 +11,16 @@ public sealed class CwpHarness
 {
     /// <summary>Initializes a new instance of the <see cref="CwpHarness"/> class.</summary>
     /// <param name="userPanelPort">The saved <c>user_panel_port</c> setting, or <see langword="null"/> when none is saved.</param>
-    public CwpHarness(string? userPanelPort = null)
+    /// <param name="processLimit">The saved <c>process_limit</c> setting, or <see langword="null"/> when none is saved.</param>
+    /// <param name="openFileLimit">The saved <c>open_file_limit</c> setting, or <see langword="null"/> when none is saved.</param>
+    public CwpHarness(string? userPanelPort = null, string? processLimit = null, string? openFileLimit = null)
     {
-        var settings = new Dictionary<string, string?>();
-        if (userPanelPort is not null)
+        var settings = new Dictionary<string, string?>
         {
-            settings[$"integration:{CwpProvisioningPlugin.PluginId}:user_panel_port"] = userPanelPort;
-        }
+            [Key("user_panel_port")] = userPanelPort,
+            [Key("process_limit")] = processLimit,
+            [Key("open_file_limit")] = openFileLimit,
+        };
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         Plugin = new CwpProvisioningPlugin(configuration, new TypedLogger(Log), new StubPanelTransport(Panel));
@@ -31,4 +34,12 @@ public sealed class CwpHarness
 
     /// <summary>Gets the plugin under test.</summary>
     public CwpProvisioningPlugin Plugin { get; }
+
+    /// <summary>Builds the configuration key the host stores a plugin setting under.</summary>
+    /// <param name="setting">The setting key from the manifest.</param>
+    /// <returns>The configuration key.</returns>
+    private static string Key(string setting)
+    {
+        return $"integration:{CwpProvisioningPlugin.PluginId}:{setting}";
+    }
 }

@@ -32,11 +32,4 @@ public sealed class CwpSecretPrintingTests
 
         printed.Should().Contain("acme").And.NotContain("pass-value-0001");
     }
-
-    /// <summary>The placeholder address is the user name at the reserved domain.</summary>
-    [Fact]
-    public void PlaceholderEmail_IsTheUserAtTheReservedDomain()
-    {
-        CwpAccountDefaults.PlaceholderEmail("acme", CwpAccountDefaults.TerminatedEmailDomain).Should().Be("acme@terminated.local");
-    }
 }

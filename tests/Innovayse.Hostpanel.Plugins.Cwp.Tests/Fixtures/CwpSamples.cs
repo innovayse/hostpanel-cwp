@@ -28,10 +28,16 @@ public static class CwpSamples
     /// <param name="useSsl">Whether the panel's API is reached over HTTPS.</param>
     /// <param name="accessHash">The saved API key, or <see langword="null"/> for a server with none.</param>
     /// <param name="apiToken">The saved API token, or <see langword="null"/> for a server with none.</param>
+    /// <param name="ipAddress">The saved primary address, or <see langword="null"/> for a server with only a host name.</param>
     /// <returns>The server.</returns>
-    public static PanelServerConnection Server(int? port = null, bool useSsl = true, string? accessHash = ApiKey, string? apiToken = null)
+    public static PanelServerConnection Server(
+        int? port = null,
+        bool useSsl = true,
+        string? accessHash = ApiKey,
+        string? apiToken = null,
+        string? ipAddress = IpAddress)
     {
-        return new PanelServerConnection(1, "sample-cwp", Hostname, IpAddress, port, useSsl, null, accessHash, apiToken);
+        return new PanelServerConnection(1, "sample-cwp", Hostname, ipAddress, port, useSsl, null, accessHash, apiToken);
     }
 
     /// <summary>Builds the sample service.</summary>
