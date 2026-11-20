@@ -10,10 +10,10 @@ public sealed class CwpAccountListReaderTests
     [Fact]
     public void Read_List_ReturnsTheNamedEntries()
     {
-        var accounts = CwpAccountListReader.Read(PanelBodies.AccountList);
+        var accounts = CwpAccountListReader.Read(PanelBodies.AccountList)!;
 
         accounts.Should().NotBeNull();
-        accounts!.Select(account => account.User).Should().Equal("acme", "globex");
+        accounts.Select(account => account.User).Should().Equal("acme", "globex");
         accounts[0].Suspended.Should().BeFalse();
         accounts[0].Package.Should().Be("default");
         accounts[1].Suspended.Should().BeTrue("the state text is compared ignoring case");
