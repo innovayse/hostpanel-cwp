@@ -9,4 +9,8 @@ namespace Innovayse.Hostpanel.Plugins.Cwp.Domain;
 /// <c>package</c> is the one the panel's create call uses; it has not been confirmed against a live server, so a reply
 /// without it only means the plugin cannot tell which package an account is on.
 /// </param>
-public sealed record CwpAccountDetail(string User, string Domain, bool Suspended, string? Package);
+public sealed record CwpAccountDetail(string User, string Domain, bool Suspended, string? Package)
+{
+    /// <summary>Gets the primary domain as the host expects it: <see langword="null"/> when the panel sent none.</summary>
+    public string? ReportedDomain => string.IsNullOrEmpty(Domain) ? null : Domain;
+}

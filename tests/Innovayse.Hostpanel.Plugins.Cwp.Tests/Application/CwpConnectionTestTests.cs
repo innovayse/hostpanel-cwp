@@ -62,6 +62,20 @@ public sealed class CwpConnectionTestTests
         result.AccountCount.Should().BeNull();
     }
 
+    /// <summary>A panel that accepts the key but answers the package call with something that is not a list is unreachable.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task TestConnection_PackageAnswerIsNotAList_IsUnreachable()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.Packages, StubReply.Json(PanelBodies.Ok));
+
+        var result = await ProvisioningContract.AssertTestConnectionAnswersAsync(
+            harness.Plugin, new PanelTestConnectionContext(CwpSamples.Server()), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelConnectionOutcome.Unreachable);
+    }
+
     /// <summary>A panel that refuses the key is an authentication failure, not an unreachable server.</summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]

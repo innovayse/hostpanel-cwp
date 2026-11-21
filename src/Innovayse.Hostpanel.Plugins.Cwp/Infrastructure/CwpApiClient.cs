@@ -160,13 +160,17 @@ internal sealed class CwpApiClient : ICwpApi
     }
 
     /// <inheritdoc/>
-    public Task<CwpReplyKind> ListPackagesAsync(CwpConnection connection, CancellationToken ct)
+    public async Task<IReadOnlyList<CwpPackage>?> ListPackagesAsync(CwpConnection connection, CancellationToken ct)
     {
-        return SendAsync(
+        var raw = await PostAsync(
             connection,
             CwpEndpoints.Packages,
             new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.List },
             ct);
+        var packages = CwpPackageListReader.Read(raw);
+
+        _logger.LogDebug("CWP package list answered {Count} packages.", packages?.Count);
+        return packages;
     }
 
     /// <inheritdoc/>

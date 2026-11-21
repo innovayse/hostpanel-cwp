@@ -3,6 +3,7 @@ using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Hostpanel.Sdk.Plugins.Results;
 using Innovayse.Hostpanel.Plugins.Cwp.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Cwp.Domain;
 using Innovayse.Hostpanel.Plugins.Cwp.Domain.Enums;
@@ -15,8 +16,9 @@ namespace Innovayse.Hostpanel.Plugins.Cwp.Application;
 
 /// <summary>
 /// Control Web Panel (CWP) hosting provisioning plugin: the entry point named in <c>plugin.json</c>. It implements the
-/// account operations of <see cref="IProvisioningPanelPlugin"/> against <see cref="ICwpApi"/> and is the one place that
-/// composes the Infrastructure client, since the host builds the plugin from its configuration and its transport.
+/// account operations of <see cref="IProvisioningPanelPlugin"/>, the login details and the package listing against
+/// <see cref="ICwpApi"/> and is the one place that composes the Infrastructure client, since the host builds the plugin
+/// from its configuration and its transport.
 /// </summary>
 /// <remarks>
 /// A refusal is not always a failure. A retry after a lost answer meets the account the first attempt already made, and a
@@ -24,7 +26,10 @@ namespace Innovayse.Hostpanel.Plugins.Cwp.Application;
 /// panel about the account and answers from what it finds. The panel's own sentence is never returned or logged, and a
 /// secret never reaches a result or a log line.
 /// </remarks>
-public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvisioningPanelPlugin
+public sealed class CwpProvisioningPlugin :
+    ProvisioningProviderBase,
+    IProvisioningPanelLoginPlugin,
+    IProvisioningPanelPackagesPlugin
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "cwp";
@@ -62,7 +67,19 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
     /// <inheritdoc/>
     public async Task<PanelCreateResult> CreateAccountAsync(PanelCreateAccountContext context, CancellationToken ct)
     {
+        // The plugin does not create reseller accounts yet. An ordinary account made in its place would be the wrong kind of
+        // account, so a reseller create is refused before any call to the panel.
+        if (context.Level == PanelAccountLevel.Reseller)
+        {
+            _logger.LogWarning("CWP does not create reseller accounts; refused for service {ServiceId}.", context.Service.ServiceId);
+            return PanelCreateResult.Refused(PanelRefusalReason.Other);
+        }
+
         var connection = Connect(context.Server);
+        if (connection is null)
+        {
+            return PanelCreateResult.Refused(PanelRefusalReason.Other);
+        }
 
         // The panel demands a contact address and a server address on a create. Neither is invented: a hostname is not an
         // address, and a made up mailbox would receive the panel's mail, so a create without them is refused up front.
@@ -101,7 +118,7 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
                 // The reference is the user name the host chose, not the panel's spelling of it, so it stays stable across retries.
                 return PanelCreateResult.AlreadyExists(
                     context.Username,
-                    string.IsNullOrEmpty(existing.Domain) ? null : existing.Domain,
+                    existing.ReportedDomain,
                     connection.UserPanelUrl);
             case CwpLookupOutcome.NotFound:
                 _logger.LogWarning("CWP create was refused for service {ServiceId}.", context.Service.ServiceId);
@@ -121,6 +138,11 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
         }
 
         var connection = Connect(context.Server);
+        if (connection is null)
+        {
+            return PanelActionResult.Refused(PanelRefusalReason.Other);
+        }
+
         var reply = await _api.SuspendAccountAsync(connection, username, ct);
         if (reply == CwpReplyKind.Accepted)
         {
@@ -147,6 +169,11 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
         }
 
         var connection = Connect(context.Server);
+        if (connection is null)
+        {
+            return PanelActionResult.Refused(PanelRefusalReason.Other);
+        }
+
         var reply = await _api.UnsuspendAccountAsync(connection, username, ct);
         if (reply == CwpReplyKind.Accepted)
         {
@@ -174,6 +201,11 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
         }
 
         var connection = Connect(context.Server);
+        if (connection is null)
+        {
+            return PanelActionResult.Refused(PanelRefusalReason.Other);
+        }
+
         var reply = await _api.TerminateAccountAsync(connection, username, ct);
         if (reply == CwpReplyKind.Accepted)
         {
@@ -199,6 +231,11 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
         }
 
         var connection = Connect(context.Server);
+        if (connection is null)
+        {
+            return PanelActionResult.Refused(PanelRefusalReason.Other);
+        }
+
         var reply = await _api.ChangePackageAsync(connection, username, context.Package.Name, ct);
         if (reply == CwpReplyKind.Accepted)
         {
@@ -227,6 +264,11 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
         }
 
         var connection = Connect(context.Server);
+        if (connection is null)
+        {
+            return PanelActionResult.Refused(PanelRefusalReason.Other);
+        }
+
         var reply = await _api.ChangePasswordAsync(connection, username, context.NewPassword, ct);
         if (reply == CwpReplyKind.Accepted)
         {
@@ -249,6 +291,11 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
         }
 
         var connection = Connect(context.Server);
+        if (connection is null)
+        {
+            return PanelSsoResult.Refused(PanelRefusalReason.Other);
+        }
+
         var url = await _api.CreateSessionUrlAsync(connection, username, ct);
         if (url is not null)
         {
@@ -289,6 +336,11 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
         }
 
         var connection = Connect(context.Server);
+        if (connection is null)
+        {
+            return PanelUsageResult.Refused(PanelRefusalReason.Other);
+        }
+
         var usage = await _api.ReadUsageAsync(connection, username, ct);
         if (usage is not null)
         {
@@ -297,13 +349,94 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
                 usage.DiskLimitBytes,
                 usage.BandwidthUsedBytes,
                 usage.BandwidthLimitBytes,
-                _time.GetUtcNow()));
+                _time.GetUtcNow())
+            {
+                MailboxesUsed = usage.MailboxesUsed,
+                MailboxesLimit = usage.MailboxesLimit,
+                DatabasesUsed = usage.DatabasesUsed,
+                DatabasesLimit = usage.DatabasesLimit,
+            });
         }
 
         var lookup = await _api.FindAccountAsync(connection, username, ct);
         return lookup.Outcome == CwpLookupOutcome.NotFound
             ? PanelUsageResult.NotFound()
             : throw new InvalidOperationException(UnknownState);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The panel never returns a password, so the details carry none. The client signs in on the sign-in page with the user
+    /// name and the password the host set.
+    /// </remarks>
+    public async Task<ValueResult<PanelLoginDetails, PanelRefusalReason>> GetLoginDetailsAsync(
+        PanelAccountContext context,
+        CancellationToken ct)
+    {
+        var username = Reference(context.Service);
+        if (username is null)
+        {
+            return ValueResult<PanelLoginDetails, PanelRefusalReason>.NotFound();
+        }
+
+        var connection = Connect(context.Server);
+        if (connection is null)
+        {
+            return ValueResult<PanelLoginDetails, PanelRefusalReason>.Refused(PanelRefusalReason.Other);
+        }
+
+        var lookup = await _api.FindAccountAsync(connection, username, ct);
+        switch (lookup.Outcome)
+        {
+            case CwpLookupOutcome.Found:
+                return ValueResult<PanelLoginDetails, PanelRefusalReason>.Done(new PanelLoginDetails(
+                    username,
+                    null,
+                    lookup.Account!.ReportedDomain,
+                    context.Server.IpAddress,
+                    connection.UserPanelUrl));
+            case CwpLookupOutcome.NotFound:
+                return ValueResult<PanelLoginDetails, PanelRefusalReason>.NotFound();
+            default:
+                throw new InvalidOperationException(UnknownState);
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The limits are the ones the panel reports for a package: disk, traffic, mailboxes and databases. The panel reports no
+    /// inode or domain limit for a package, so those stay unknown.
+    /// </remarks>
+    public async Task<ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>> ListPackagesAsync(
+        PanelListPackagesContext context,
+        CancellationToken ct)
+    {
+        var connection = Connect(context.Server);
+        if (connection is null)
+        {
+            return ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>.Refused(PanelRefusalReason.Other);
+        }
+
+        var packages = await _api.ListPackagesAsync(connection, ct);
+        if (packages is null)
+        {
+            // The panel refuses a key it does not accept in this way, which the connection test reports as a failed
+            // authentication, so the listing reports the same cause.
+            _logger.LogWarning("CWP refused the package list for server {ServerId}.", context.Server.ServerId);
+            return ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>.Refused(PanelRefusalReason.AccessDenied);
+        }
+
+        IReadOnlyList<PanelPackageDetails> details = packages
+            .Select(package => new PanelPackageDetails(
+                package.Name,
+                package.DiskLimitBytes,
+                package.BandwidthLimitBytes,
+                null,
+                package.MailboxesLimit,
+                package.DatabasesLimit,
+                null))
+            .ToList();
+        return ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>.Done(details);
     }
 
     /// <inheritdoc/>
@@ -318,12 +451,17 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
         try
         {
             var connection = Connect(server);
-            var reply = await _api.ListPackagesAsync(connection, ct);
+            if (connection is null)
+            {
+                return PanelConnectionTestResult.Failed(PanelConnectionOutcome.NotConfigured);
+            }
+
+            var packages = await _api.ListPackagesAsync(connection, ct);
 
             // The panel has no version call, so a connected test reports no version. The count is the length of the account
             // list, left out when the panel refuses the list or answers it with something that is not a list: the key was
             // already accepted by the package call, so the list cannot turn the test into a failure.
-            if (reply == CwpReplyKind.Accepted)
+            if (packages is not null)
             {
                 return PanelConnectionTestResult.Connected(null, await CountAccountsAsync(connection, ct));
             }
@@ -348,7 +486,19 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
     /// </remarks>
     public async Task<PanelAccountListResult> ListAccountsAsync(PanelListAccountsContext context, CancellationToken ct)
     {
+        // An empty page would claim the server has no resellers, and the user accounts the panel lists are not resellers.
+        if (context.Level == PanelAccountLevel.Reseller)
+        {
+            _logger.LogWarning("CWP does not list reseller accounts for server {ServerId}.", context.Server.ServerId);
+            return PanelAccountListResult.Refused(PanelRefusalReason.Other);
+        }
+
         var connection = Connect(context.Server);
+        if (connection is null)
+        {
+            return PanelAccountListResult.Refused(PanelRefusalReason.Other);
+        }
+
         var accounts = await _api.ListAccountsAsync(connection, ct);
         if (accounts is null)
         {
@@ -362,7 +512,7 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
             .Take(ListPageSize)
             .Select(account => new PanelAccount(
                 account.User,
-                string.IsNullOrEmpty(account.Domain) ? null : account.Domain,
+                account.ReportedDomain,
                 account.Suspended ? PanelAccountStatus.Suspended : PanelAccountStatus.Active,
                 account.Package,
                 connection.UserPanelUrl))
@@ -392,9 +542,12 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
 
     /// <summary>Builds the connection to a server from what the host saved for it and the plugin settings.</summary>
     /// <param name="server">The server.</param>
-    /// <returns>The API address, the key and the sign-in page address.</returns>
+    /// <returns>
+    /// The API address, the key and the sign-in page address, or <see langword="null"/> when the saved host name or port of
+    /// the server cannot make an address: the caller answers a refusal, as nothing can be sent.
+    /// </returns>
     /// <exception cref="InvalidOperationException">The server has no API key saved.</exception>
-    private CwpConnection Connect(PanelServerConnection server)
+    private CwpConnection? Connect(PanelServerConnection server)
     {
         var apiKey = CwpApiKey.Of(server);
         if (apiKey is null)
@@ -402,13 +555,21 @@ public sealed class CwpProvisioningPlugin : ProvisioningProviderBase, IProvision
             throw new InvalidOperationException(NoApiKey);
         }
 
-        var apiPort = server.Port ?? CwpAddress.DefaultApiPort;
         var userPanelPort = CwpAddress.UserPanelPort(GetConfig(CwpConfigKeys.UserPanelPort));
-        return new CwpConnection(
-            CwpAddress.BaseUrl(server.Hostname, apiPort, server.UseSsl),
-            apiKey,
-            CwpAddress.BaseUrl(server.Hostname, userPanelPort, useSsl: true),
-            server);
+        try
+        {
+            return new CwpConnection(
+                PanelServerAddress.BaseUrl(server, CwpAddress.DefaultApiPort),
+                apiKey,
+                PanelServerAddress.BaseUrl(server with { Port = userPanelPort, UseSsl = true }, userPanelPort),
+                server);
+        }
+        catch (ArgumentException)
+        {
+            // The SDK refuses a host name that is not one and a port outside 1 to 65535. Its message is not logged.
+            _logger.LogWarning("CWP server {ServerId} has a saved host name or port that cannot make an address.", server.ServerId);
+            return null;
+        }
     }
 
     /// <summary>Reads the user name the host keeps as the reference of a service.</summary>

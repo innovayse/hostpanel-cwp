@@ -6,13 +6,11 @@ namespace Innovayse.Hostpanel.Plugins.Cwp.Infrastructure.Json;
 
 /// <summary>
 /// Reads the quota and usage figures of an account detail reply: the <c>account_info</c> object under <c>result</c>. The
-/// panel reports them in megabytes, and a limit of zero or a non numeric limit means the account is not limited.
+/// panel reports sizes in megabytes, and a limit of zero or a non numeric limit means the account is not limited (see
+/// <see cref="CwpQuota"/>).
 /// </summary>
 internal static class CwpUsageReader
 {
-    /// <summary>The number of bytes in a megabyte as the panel counts them.</summary>
-    private const long BytesPerMegabyte = 1024 * 1024;
-
     /// <summary>Reads the figures of an account detail body.</summary>
     /// <param name="raw">The response body.</param>
     /// <returns>The figures, or <see langword="null"/> when the body holds none: a refusal, an error page or a missing account.</returns>
@@ -35,30 +33,18 @@ internal static class CwpUsageReader
             }
 
             return new CwpUsage(
-                Bytes(CwpJson.ReadWholeNumber(info, CwpWireFields.DiskUsed)),
-                Limit(CwpJson.ReadWholeNumber(info, CwpWireFields.DiskQuota)),
-                Bytes(CwpJson.ReadWholeNumber(info, CwpWireFields.BandwidthUsed)),
-                Limit(CwpJson.ReadWholeNumber(info, CwpWireFields.BandwidthQuota)));
+                CwpQuota.Bytes(CwpJson.ReadWholeNumber(info, CwpWireFields.DiskUsed)),
+                CwpQuota.ByteLimit(CwpJson.ReadWholeNumber(info, CwpWireFields.DiskQuota)),
+                CwpQuota.Bytes(CwpJson.ReadWholeNumber(info, CwpWireFields.BandwidthUsed)),
+                CwpQuota.ByteLimit(CwpJson.ReadWholeNumber(info, CwpWireFields.BandwidthQuota)),
+                CwpQuota.Count(CwpJson.ReadWholeNumber(info, CwpWireFields.EmailAccountsUsed)),
+                CwpQuota.CountLimit(CwpJson.ReadWholeNumber(info, CwpWireFields.EmailAccounts)),
+                CwpQuota.Count(CwpJson.ReadWholeNumber(info, CwpWireFields.DatabasesUsed)),
+                CwpQuota.CountLimit(CwpJson.ReadWholeNumber(info, CwpWireFields.DatabasesMax)));
         }
         catch (JsonException)
         {
             return null;
         }
-    }
-
-    /// <summary>Converts megabytes to bytes.</summary>
-    /// <param name="megabytes">The figure, or <see langword="null"/> when the panel sent none.</param>
-    /// <returns>The bytes, or <see langword="null"/> when there was no figure.</returns>
-    private static long? Bytes(long? megabytes)
-    {
-        return megabytes * BytesPerMegabyte;
-    }
-
-    /// <summary>Converts a limit in megabytes to bytes, reading zero as "no limit".</summary>
-    /// <param name="megabytes">The limit, or <see langword="null"/> when the panel sent none or a word such as unlimited.</param>
-    /// <returns>The bytes, or <see langword="null"/> when the account is not limited.</returns>
-    private static long? Limit(long? megabytes)
-    {
-        return megabytes is > 0 ? Bytes(megabytes) : null;
     }
 }

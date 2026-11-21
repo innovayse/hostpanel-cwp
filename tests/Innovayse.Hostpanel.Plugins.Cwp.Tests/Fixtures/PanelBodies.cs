@@ -33,11 +33,15 @@ public static class PanelBodies
         {"domain":"orphan.example.com"}]}
         """;
 
-    /// <summary>An account detail with the quota and usage figures, in megabytes, as the panel documents them.</summary>
+    /// <summary>
+    /// An account detail with the quota and usage figures, in megabytes and counts, shaped from the panel's API documentation
+    /// and not captured from a live panel.
+    /// </summary>
     public const string UsageDetail =
         """
         {"status":"OK","result":{"account_info":{"package_name":"default","space_disk":"1000","space_usage":"250",
-        "bandwidth":"0","bandwidth_used":"12","state":"active"}}}
+        "bandwidth":"0","bandwidth_used":"12","state":"active","db_max":"5","db_used":"2",
+        "email_accounts":"10","email_accounts_used":"3"}}}
         """;
 
     /// <summary>An account detail whose disk quota is a word, not a number.</summary>
@@ -46,6 +50,24 @@ public static class PanelBodies
 
     /// <summary>A packages list with two entries.</summary>
     public const string Packages = """{"status":"OK","msj":[{"id":1},{"id":2}]}""";
+
+    /// <summary>
+    /// A package list shaped from the panel's API documentation and not captured from a live panel: a package with limits, a
+    /// package whose limits are zero, a repeat of the first name, an entry with no name and an entry that is not an object.
+    /// </summary>
+    public const string PackageList =
+        """
+        {"status":"OK","msj":[
+        {"id":"1","package_name":"default","disk_quota":"20000","bandwidth":"100000","email_accounts":"10","databases":"5",
+        "sub_domains":"10","reseller":"","accounts":""},
+        {"id":"2","package_name":"unlimited","disk_quota":"0","bandwidth":"0","email_accounts":"0","databases":"0"},
+        {"id":"3","package_name":"default","disk_quota":"1"},
+        {"id":"4","disk_quota":"1"},
+        "text"]}
+        """;
+
+    /// <summary>A package list with no package: a successful answer whose list is empty.</summary>
+    public const string EmptyPackageList = """{"status":"OK","msj":[]}""";
 
     /// <summary>A session reply for the account <c>acme</c>, in the shape the panel sends: an object under <c>msj</c>.</summary>
     public const string Session =

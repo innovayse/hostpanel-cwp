@@ -86,15 +86,15 @@ public interface ICwpApi
     Task<string?> CreateSessionUrlAsync(CwpConnection connection, string username, CancellationToken ct);
 
     /// <summary>
-    /// Lists the hosting packages of the server. The panel has no version call, so this read only
-    /// call is the check that the address is reachable and the key is accepted.
+    /// Lists the hosting packages of the server. The panel has no version call, so this read only call is also the check
+    /// that the address is reachable and the key is accepted.
     /// </summary>
     /// <param name="connection">Where and how to reach the panel.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Whether the panel accepted or refused the key.</returns>
+    /// <returns>The packages, or <see langword="null"/> when the panel refused the call, which is also how it answers a key it does not accept.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
-    /// <exception cref="InvalidOperationException">The answer was empty or was not the panel's API.</exception>
-    Task<CwpReplyKind> ListPackagesAsync(CwpConnection connection, CancellationToken ct);
+    /// <exception cref="InvalidOperationException">The answer was empty, was not the panel's API or held no list.</exception>
+    Task<IReadOnlyList<CwpPackage>?> ListPackagesAsync(CwpConnection connection, CancellationToken ct);
 
     /// <summary>Asks the panel for the quota and usage figures of an account. Read only.</summary>
     /// <param name="connection">Where and how to reach the panel.</param>

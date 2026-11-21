@@ -6,6 +6,23 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0]
+
+### Added
+
+- Login details (`provisioningPanelLogin`): the user name, the domain, the server's IP address and the sign-in page address of an account. The panel never returns a password, so the details carry none.
+- Package listing (`provisioningPanelPackages`): the packages of a server with their disk quota, traffic quota, mailbox limit and database limit, read from the `list` action of `/v1/packages`. A limit of zero is reported as no limit.
+- Usage now also reports the mailboxes and databases used and their limits, read from `account_info`.
+- A create or a list for a reseller account is refused with the reason `Other` without calling the panel, so a user account is never made in place of a reseller.
+
+### Changed
+
+- The plugin is built against `Hostpanel.Sdk` 3.11.0, and `minHostVersion` is now `0.8.0`, because an older host refuses the two new capabilities.
+- The API address and the sign-in page address are built by the SDK from the saved server. A saved host name that is not a host name, or a saved port outside 1 to 65535, is refused with the reason `Other` before anything is sent, for every operation. The connection test reports such a server as not configured.
+- A package listing the panel refuses is reported with the reason `AccessDenied`, the same cause the connection test reports as a failed authentication.
+- The connection test and the package listing share one call to `/v1/packages`. A reply to it that is not a list now makes the connection test report unreachable.
+- A size or count from the panel that is too large to hold is reported as unknown, where it could wrap to a wrong number before.
+
 ## [1.1.0]
 
 ### Added

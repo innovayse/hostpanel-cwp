@@ -1,10 +1,8 @@
 using System.Globalization;
-using System.Net;
-using System.Net.Sockets;
 
 namespace Innovayse.Hostpanel.Plugins.Cwp.Domain;
 
-/// <summary>Builds the addresses a panel answers on, so every call spells them the same way.</summary>
+/// <summary>The panel addresses the plugin judges itself: the sign-in links it may hand over and the port of the sign-in page. The API address is built by the SDK's <c>PanelServerAddress</c>.</summary>
 public static class CwpAddress
 {
     /// <summary>The port of the panel's API when the server has none saved.</summary>
@@ -18,26 +16,6 @@ public static class CwpAddress
 
     /// <summary>The highest port number.</summary>
     private const int MaxPort = 65535;
-
-    /// <summary>Builds the base URL of a panel endpoint, without a trailing slash.</summary>
-    /// <param name="host">The host name or address of the server. A bare IPv6 address is written in brackets in the URL.</param>
-    /// <param name="port">The port the endpoint answers on.</param>
-    /// <param name="useSsl"><see langword="true"/> for an <c>https</c> address, <see langword="false"/> for <c>http</c>.</param>
-    /// <returns>The URL, for example <c>https://panel.example.com:2304</c> or <c>https://[2001:db8::1]:2304</c>.</returns>
-    /// <exception cref="ArgumentException"><paramref name="host"/> is empty or white space.</exception>
-    public static string BaseUrl(string host, int port, bool useSsl)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(host);
-
-        // A bare IPv6 literal contains colons, which a URL would read as the start of the port; only a
-        // literal that is not bracketed yet is wrapped, so a caller that already brackets it is unchanged.
-        var needsBrackets = !host.StartsWith('[')
-            && IPAddress.TryParse(host, out var address)
-            && address.AddressFamily == AddressFamily.InterNetworkV6;
-        var scheme = useSsl ? Uri.UriSchemeHttps : Uri.UriSchemeHttp;
-        var authority = needsBrackets ? $"[{host}]" : host;
-        return string.Create(CultureInfo.InvariantCulture, $"{scheme}://{authority}:{port}");
-    }
 
     /// <summary>
     /// Tells whether a sign-in address the panel returned may be handed to a client: absolute, <c>https</c>, without user
