@@ -6,7 +6,7 @@ namespace Innovayse.Hostpanel.Plugins.Cwp.Tests.Infrastructure;
 /// <summary>How the quota and usage figures of an account detail reply are read. Anything that is not the figures is no figures.</summary>
 public sealed class CwpUsageReaderTests
 {
-    /// <summary>Figures sent as text are read as megabytes and returned as bytes; a zero limit is no limit.</summary>
+    /// <summary>Figures sent as text are read as megabytes and returned as bytes, counts are read as counts, and a zero limit is no limit.</summary>
     [Fact]
     public void Read_Figures_AreConvertedToBytes()
     {
@@ -17,9 +17,13 @@ public sealed class CwpUsageReaderTests
         usage.DiskLimitBytes.Should().Be(1000L * 1024 * 1024);
         usage.BandwidthUsedBytes.Should().Be(12L * 1024 * 1024);
         usage.BandwidthLimitBytes.Should().BeNull();
+        usage.MailboxesUsed.Should().Be(3);
+        usage.MailboxesLimit.Should().Be(10);
+        usage.DatabasesUsed.Should().Be(2);
+        usage.DatabasesLimit.Should().Be(5);
     }
 
-    /// <summary>A quota that is a word is no limit, and a number sent as a JSON number is read as well.</summary>
+    /// <summary>A quota that is a word is no limit, a number sent as a JSON number is read as well, and members the reply lacks stay unknown.</summary>
     [Fact]
     public void Read_WordQuotaAndNumericUsage_IsUnlimitedAndRead()
     {
@@ -28,6 +32,10 @@ public sealed class CwpUsageReaderTests
         usage!.DiskLimitBytes.Should().BeNull();
         usage.DiskUsedBytes.Should().Be(3L * 1024 * 1024);
         usage.BandwidthUsedBytes.Should().BeNull();
+        usage.MailboxesUsed.Should().BeNull();
+        usage.MailboxesLimit.Should().BeNull();
+        usage.DatabasesUsed.Should().BeNull();
+        usage.DatabasesLimit.Should().BeNull();
     }
 
     /// <summary>A refusal, an error page, a body without the figures and an account of another shape give none.</summary>

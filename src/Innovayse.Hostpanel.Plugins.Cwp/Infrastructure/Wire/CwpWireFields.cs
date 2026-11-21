@@ -24,7 +24,7 @@ internal static class CwpWireFields
     /// <summary>The user name of an entry of the account list.</summary>
     public const string ListUser = "username";
 
-    /// <summary>The hosting package name of an entry of the account list and of an account detail's <c>account_info</c>.</summary>
+    /// <summary>The hosting package name of an entry of the account list, of the package list and of an account detail's <c>account_info</c>.</summary>
     public const string PackageName = "package_name";
 
     /// <summary>The state text of an entry of the account list.</summary>
@@ -42,7 +42,25 @@ internal static class CwpWireFields
     /// <summary>The disk space in use, in megabytes.</summary>
     public const string DiskUsed = "space_usage";
 
-    /// <summary>The monthly bandwidth limit, in megabytes.</summary>
+    /// <summary>The disk quota of a package, in megabytes.</summary>
+    public const string PackageDiskQuota = "disk_quota";
+
+    /// <summary>The number of databases a package allows.</summary>
+    public const string PackageDatabases = "databases";
+
+    /// <summary>The number of mailboxes: the limit of a package and of an account's <c>account_info</c>.</summary>
+    public const string EmailAccounts = "email_accounts";
+
+    /// <summary>The number of mailboxes in use, a member of <c>account_info</c>.</summary>
+    public const string EmailAccountsUsed = "email_accounts_used";
+
+    /// <summary>The database limit of an account, a member of <c>account_info</c>.</summary>
+    public const string DatabasesMax = "db_max";
+
+    /// <summary>The number of databases in use, a member of <c>account_info</c>.</summary>
+    public const string DatabasesUsed = "db_used";
+
+    /// <summary>The monthly bandwidth limit, in megabytes: the limit of a package and of an account's <c>account_info</c>.</summary>
     public const string BandwidthQuota = "bandwidth";
 
     /// <summary>The bandwidth used this month, in megabytes.</summary>

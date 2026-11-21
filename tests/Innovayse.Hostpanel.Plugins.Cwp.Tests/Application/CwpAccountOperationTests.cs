@@ -620,6 +620,10 @@ public sealed class CwpAccountOperationTests
         usage.DiskLimitBytes.Should().Be(1000L * 1024 * 1024);
         usage.BandwidthUsedBytes.Should().Be(12L * 1024 * 1024);
         usage.BandwidthLimitBytes.Should().BeNull();
+        usage.MailboxesUsed.Should().Be(3);
+        usage.MailboxesLimit.Should().Be(10);
+        usage.DatabasesUsed.Should().Be(2);
+        usage.DatabasesLimit.Should().Be(5);
         var form = harness.Panel.Requests.Should().ContainSingle().Which.Form;
         form["action"].Should().Be("list");
         form["user"].Should().Be(CwpSamples.Username);

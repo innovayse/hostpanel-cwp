@@ -78,11 +78,22 @@ public sealed partial class PluginManifestTests
         typeof(IProvisioningPlugin).IsAssignableFrom(entry).Should().BeTrue();
     }
 
-    /// <summary>The capability list agrees with the code: the plugin implements the panel contract and says so.</summary>
+    /// <summary>The capability list agrees with the code: the plugin implements the panel, login details and package listing contracts and says so.</summary>
     [Fact]
-    public void Manifest_DeclaresTheProvisioningPanelCapability()
+    public void Manifest_DeclaresTheProvisioningPanelCapabilities()
     {
-        ReadManifest().Capabilities.Should().Equal(PluginCapabilities.ProvisioningPanel);
+        ReadManifest().Capabilities.Should().Equal(
+            PluginCapabilities.ProvisioningPanel,
+            PluginCapabilities.ProvisioningPanelLogin,
+            PluginCapabilities.ProvisioningPanelPackages);
+    }
+
+    /// <summary>The entry point implements the interface behind each optional capability the manifest lists.</summary>
+    [Fact]
+    public void EntryPoint_ImplementsTheInterfaceOfEachOptionalCapability()
+    {
+        typeof(IProvisioningPanelLoginPlugin).IsAssignableFrom(typeof(CwpProvisioningPlugin)).Should().BeTrue();
+        typeof(IProvisioningPanelPackagesPlugin).IsAssignableFrom(typeof(CwpProvisioningPlugin)).Should().BeTrue();
     }
 
     /// <summary>The plugin serves the CWP7 server module and the list passes the SDK's own rules for module ids.</summary>

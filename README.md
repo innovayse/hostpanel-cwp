@@ -3,11 +3,11 @@
 [Hostpanel](https://github.com/innovayse/hostpanel) |
 [Documentation](https://hostpanel.innovayse.com/docs/)
 
-Owned and published by Innovayse. Hosting account provisioning on servers that run [Control Web Panel](https://control-webpanel.com) (CWP), for [Hostpanel](https://github.com/innovayse/hostpanel), as an installable provisioning plugin. It is built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.7.0) and does not reference the host.
+Owned and published by Innovayse. Hosting account provisioning on servers that run [Control Web Panel](https://control-webpanel.com) (CWP), for [Hostpanel](https://github.com/innovayse/hostpanel), as an installable provisioning plugin. It is built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.11.0) and does not reference the host.
 
 ## What it does
 
-The plugin implements `IProvisioningPanelPlugin` and serves the server module `cwp7`. One plugin serves every server of that type: the host hands each call the server's address and credentials, and every request goes out through the host's `IPanelTransport`, so the host's address guard, timeouts and no retry rule apply.
+The plugin implements `IProvisioningPanelPlugin`, `IProvisioningPanelLoginPlugin` and `IProvisioningPanelPackagesPlugin`, and serves the server module `cwp7`. One plugin serves every server of that type: the host hands each call the server's address and credentials, and every request goes out through the host's `IPanelTransport`, so the host's address guard, timeouts and no retry rule apply.
 
 | Operation | How |
 |---|---|
@@ -17,10 +17,22 @@ The plugin implements `IProvisioningPanelPlugin` and serves the server module `c
 | Change package, change password | Call `/v1/changepack` and `/v1/changepass`. An account the panel does not hold is answered as not found. A refused package change is read against the package the panel reports for the account (the `package` member of `/v1/accountdetail`): an account already on the package is answered as already applied. That member name is the one the create call uses and has not been confirmed against a live server. When the panel sends no package, the refusal stands as a refusal with the reason `Other`. |
 | Single sign on | Asks `/v1/user_session` and hands over the address only when the entry is exactly the asked account and the address is `https`, has no user information and is on the server's own host name or address. |
 | Test connection | Lists the hosting packages on `/v1/packages`. Connected, authentication failed (the panel refused the call), not configured (no key saved) or unreachable (no answer, or an answer that is not the panel's API). The panel has no version call, so a connected test reports no version; it reports the number of accounts from the account list. The panel refuses a wrong key and an address that is not allowed for the key in the same way, and the plugin does not read the panel's sentence to tell them apart, so both are reported as authentication failed. The server id is logged when the panel refuses. |
-| Usage | Reads `account_info` of `/v1/accountdetail`: disk and bandwidth used and the limits, which the panel reports in megabytes. A limit of zero or a word such as unlimited is reported as no limit. An account the panel does not hold is answered as not found. |
+| Usage | Reads `account_info` of `/v1/accountdetail`: disk and bandwidth used and the limits, which the panel reports in megabytes, and the mailboxes and databases used and their limits (`email_accounts`, `email_accounts_used`, `db_max` and `db_used`). A limit of zero or a word such as unlimited is reported as no limit. The panel documents no inode or domain figure for an account, so those stay unknown. An account the panel does not hold is answered as not found. |
 | Account listing | Reads the `list` action of `/v1/account`, which answers every account the key can see, and hands the host 50 at a time. The cursor is the position in that list, so an account made between two pages can shift the next one. |
+| Login details | Reads the account on `/v1/accountdetail` and answers the user name, the domain, the server's IP address and the sign-in page address. The panel never returns a password, so the details carry none: the client signs in with the password the host set. An account the panel does not hold is answered as not found. |
+| Package listing | Reads the `list` action of `/v1/packages` and answers each package with its name, disk quota, traffic quota, mailbox limit and database limit. A limit of zero is reported as no limit. The panel documents no inode or domain limit for a package, so those stay unknown. The connection test and the listing share this one call. |
+| Reseller accounts | Refused with the reason `Other`, for a create and for a list, without calling the panel. The plugin serves ordinary accounts only, and a user account is never made in place of a reseller. |
 
-The usage and list shapes follow the panel's published API documentation and have not been run against a live server.
+The usage, list and package shapes follow the panel's published API documentation and have not been run against a live server.
+
+## Assumptions to verify
+
+These vendor field names and meanings come from the panel's documentation and have not been seen on a live server:
+
+- The package fields `disk_quota`, `bandwidth`, `email_accounts` and `databases` of the `list` action of `/v1/packages`, and that their values are megabytes and counts.
+- The account fields `db_max`, `db_used`, `email_accounts` and `email_accounts_used` of the `account_info` of `/v1/accountdetail`.
+- That a zero in a count (mailboxes or databases, in a package or an account) means no limit, as it does for the disk and traffic quotas.
+- That a package list the panel refuses is how it answers a key it does not accept, so the listing reports the reason `AccessDenied`, as the connection test reports a failed authentication.
 
 A refusal, a missing account and an unsupported operation are outcomes. The plugin throws only when it does not know what happened: the server could not be reached, the answer was empty or was not the panel's JSON, or a refusal could not be checked against the account. The panel's own sentence, the API key and passwords never appear in a result or a log line.
 
@@ -37,12 +49,12 @@ Operators and the host change in these ways when a server moves from the provide
 
 * **Contact address.** A new account gets the client's own email address as its contact address. The built in provider sent `{username}@{domain}`. A client without an email address cannot be provisioned.
 * **Delete and package change.** Neither call sends an email address. The current CWP API documentation lists only `user` for a delete and `user` and `package` for a package change, and the host's terminate and package change contexts carry no client email, so none is invented. If an older CWP version answers "You must indicate an email" on these calls, the contract needs the client's email in those contexts, which is a change for the SDK. This has not been checked against a live panel.
-* **Server address.** The account is bound to the server's IP address. A server saved with only a host name is refused on a create, where the built in provider sent the host name.
+* **Server address.** The account is bound to the server's IP address. A server saved with only a host name is refused on a create, where the built in provider sent the host name. A saved host name that is not a host name, or a port outside 1 to 65535, is refused with the reason `Other` on every operation, and the connection test reports it as not configured.
 * **API port.** The host wide `Cwp7ApiPort` option is gone. The port is on the server card, and a server with none saved uses 2304. Operators who changed the option must put the port on each server.
 * **Scheme.** The API address is `https` or `http` according to the server's SSL switch. The built in provider always used `https`.
-* **Refusals.** A refusal is no longer an exception. It is a `PanelRefusalReason`, and the plugin settles it by reading the account, so a repeat of a create, suspend, unsuspend, terminate or package change after a lost answer is a success. Only the reason `Other` is reported, because the panel does not say why it refused. A page that is not the panel's JSON, an error status, or a refusal whose account lookup cannot be read throws, and the host retries.
+* **Refusals.** A refusal is no longer an exception. It is a `PanelRefusalReason`, and the plugin settles it by reading the account, so a repeat of a create, suspend, unsuspend, terminate or package change after a lost answer is a success. Only the reason `Other` is reported, because the panel does not say why it refused, except for the package listing, which reports `AccessDenied`. A page that is not the panel's JSON, an error status, or a refusal whose account lookup cannot be read throws, and the host retries.
 * **Sign-in page port.** The host wide `Cwp7UserPanelPort` option is the plugin setting `user_panel_port` below.
-* **Credentials.** The built in provider's `GetCredentials` is gone: the contract has no such operation. The host keeps the user name as the reference and shows the sign-in page address that create returns as `ControlPanelUrl`. The password is never read back, as before.
+* **Credentials.** The built in provider's `GetCredentials` is replaced by the login details operation: the user name, the domain, the server address and the sign-in page address. The password is never read back, as before.
 * **Connection test.** It reports the number of accounts from the account list. The built in test reported the number of packages as the account count, which was not one.
 
 ### Settings
@@ -55,7 +67,7 @@ Operators and the host change in these ways when a server moves from the provide
 
 ## Host version
 
-`minHostVersion` in `plugin.json` is `0.4.0`, the value the other Hostpanel plugins carry. It must be raised to the first host version that loads panel plugins (`IProvisioningPanelPlugin`, `IPanelTransport` and `serverModules`) once there is one. The host does not load them yet, so this plugin does nothing on a host today.
+`minHostVersion` in `plugin.json` is `0.8.0`, the first host version that knows the capabilities `provisioningPanelLogin` and `provisioningPanelPackages`, which an older host refuses. The host does not load panel plugins (`IProvisioningPanelPlugin`, `IPanelTransport` and `serverModules`) yet, so this plugin does nothing on a host today.
 
 ## Develop
 
