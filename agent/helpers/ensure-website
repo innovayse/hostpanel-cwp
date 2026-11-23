@@ -3,7 +3,7 @@
 #       The hostname must be the account's own CWP domain or a subdomain of it. The docroot directory is created owned by
 #       the account (group nobody, setgid, so Apache can read static files). With a php version the account gets a
 #       php-fpm pool for it and the vhost a marked handler block; with link_root the pool also gets the lines a
-#       `current` symlink switch behind Apache needs. A vhost CWP made (the main domain) is kept as it is and only
+#       symlink switch behind Apache needs. A vhost CWP made (the main domain) is kept as it is and only
 #       gets the handler; a vhost for any other hostname is written by this helper, marked as its own.
 #       Idempotent. Every edited file is copied first; both configurations are tested before a graceful reload and
 #       everything is restored when a test fails.
@@ -64,7 +64,7 @@ hp_guard
 CHANGED=0; VHOST_CHANGED=0; POOL_CHANGED=0
 
 # 1. Document root: missing directories are created owned by the account, group nobody, setgid. With link_root the
-#    last component is left to the deploys that make the symlink.
+#    last component is left to whoever makes the symlink.
 DOCROOT_CREATED="$(hp_reg_get website "$HOSTN" docroot_created)"; DOCROOT_CREATED="${DOCROOT_CREATED:-0}"
 OWNER_UID="$(stat -c '%u' "$HOME_REAL")"
 IFS=/ read -r -a PARTS <<< "${TARGET#"$HOME_REAL"/}"
@@ -122,7 +122,7 @@ POOL
     hp_say "pool written"
   fi
   if [ "$LINK" = 1 ]; then
-    # Symlink-switch deploys behind Apache: Apache passes the unresolved docroot path, so OPcache would keep the previous
+    # A symlink switched in place behind Apache: Apache passes the unresolved docroot path, so OPcache would keep the previous
     # release's compiled script under it and a worker's realpath cache the old target. These lines make every request
     # resolve the link again (nginx avoids this with $realpath_root; Apache cannot).
     cp -- "$POOL" "$WORK/pool.link"
@@ -131,7 +131,7 @@ POOL
     grep -q 'opcache.revalidate_path' "$WORK/pool.link" || printf 'php_admin_value[opcache.revalidate_path] = 1\n' >> "$WORK/pool.link"
     if hp_replace "$WORK/pool.link" "$POOL"; then
       POOL_CHANGED=1; CHANGED=1
-      hp_say "deploy-safe opcache and realpath lines set in the pool"
+      hp_say "symlink-switch opcache and realpath lines set in the pool"
     fi
   fi
 fi

@@ -6,6 +6,16 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.2]
+
+### Changed
+
+- The helpers of the SSH key agent profile carry no wording about how a site is deployed: a symlink switched behind Apache is described by what the helper does for it, as the agent contract names it. The behaviour is unchanged.
+
+### Removed
+
+- An unused constant from the helper tests.
+
 ## [1.3.1]
 
 ### Fixed

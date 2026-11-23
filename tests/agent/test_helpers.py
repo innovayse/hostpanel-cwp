@@ -65,8 +65,6 @@ esac
 exit 0
 """
 
-SITE = ("alice", "app.example.com", "sites/app", "8.3", "1")
-
 
 def write_executable(path, body):
     """Writes a script and makes it executable."""
@@ -190,7 +188,7 @@ class WebsiteHelperTests(HelperTestCase):
         self.assertEqual((again.code, again.result), (0, {"changed": False}))
         self.assertEqual((self.vhost(), self.pool_text(), self.calls().count("graceful")), (before[0], before[1], 1))
 
-    def test_pool_lines_for_symlink_deploys_only_with_link_root(self):
+    def test_pool_lines_for_a_symlink_switch_only_with_link_root(self):
         lines = ("opcache.validate_timestamps] = 1", "opcache.revalidate_freq] = 0", "opcache.revalidate_path] = 1",
                  "realpath_cache_size] = 0")
         self.ensure(link="0")
@@ -203,7 +201,7 @@ class WebsiteHelperTests(HelperTestCase):
         for line in lines:
             self.assertEqual(self.pool_text().count(line), 1, line)
 
-    def test_docroot_is_owned_by_the_account_group_nobody_and_left_to_deploys_with_link_root(self):
+    def test_docroot_is_owned_by_the_account_group_nobody_and_left_to_the_symlink_with_link_root(self):
         self.ensure(link="0")
         self.assertTrue(os.path.isdir(os.path.join(self.home, "sites/app")))
         self.assertIn("chown -h %d:nobody" % os.stat(self.home).st_uid, self.calls())
