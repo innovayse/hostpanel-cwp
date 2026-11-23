@@ -93,6 +93,20 @@ public sealed class ReleaseMetadataTests
         }
     }
 
+    /// <summary>
+    /// The manifest lists the account read capability and names an SSH key agent profile, so it requires host 0.10.0 or
+    /// later, the first host that knows them. An older host would otherwise install the plugin and load it half supported.
+    /// </summary>
+    [Fact]
+    public void Manifest_RequiresTheHostThatKnowsItsCapabilities()
+    {
+        using var manifest = ReadManifest();
+        var minimum = Text(manifest, "minHostVersion");
+
+        Assert.NotNull(minimum);
+        Assert.True(Version.Parse(minimum!) >= new Version(0, 10, 0), "minHostVersion must be at least 0.10.0.");
+    }
+
     /// <summary>The manifest states its permissions: the list is present and holds only names the marketplace knows.</summary>
     [Fact]
     public void Manifest_DeclaresItsPermissions()

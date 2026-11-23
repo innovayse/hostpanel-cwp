@@ -107,7 +107,7 @@ On a CWP server the account check (`agent/helpers/account-check`) still decides 
 
 ## Host version
 
-`minHostVersion` in `plugin.json` is `0.8.0`, the first host version that knows the capabilities `provisioningPanelLogin` and `provisioningPanelPackages`, which an older host refuses. The host does not load panel plugins (`IProvisioningPanelPlugin`, `IPanelTransport` and `serverModules`) yet, so this plugin does nothing on a host today.
+`minHostVersion` in `plugin.json` is `0.10.0`, the first host version that knows the capability `provisioningPanelAccount` and the plugin SSH key agent profile named by `sshAgentProfile`. A host older than that refuses the package at install by its host version range, so the plugin never runs half supported.
 
 ## Develop
 
