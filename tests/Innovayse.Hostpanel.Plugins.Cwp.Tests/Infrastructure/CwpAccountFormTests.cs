@@ -43,7 +43,6 @@ public sealed class CwpAccountFormTests
     {
         CwpEndpoints.Account.Should().Be("/v1/account");
         CwpEndpoints.ChangePassword.Should().Be("/v1/changepass");
-        CwpEndpoints.ChangePackage.Should().Be("/v1/changepack");
         CwpEndpoints.AccountDetail.Should().Be("/v1/accountdetail");
         CwpEndpoints.UserSession.Should().Be("/v1/user_session");
         CwpEndpoints.Packages.Should().Be("/v1/packages");

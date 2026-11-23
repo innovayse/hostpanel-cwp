@@ -14,6 +14,11 @@ All notable changes to this plugin are documented here. The format follows
 - Package listing (`provisioningPanelPackages`): the packages of a server with their disk quota, traffic quota, mailbox limit and database limit, read from the `list` action of `/v1/packages`. A limit of zero is reported as no limit.
 - Usage now also reports the mailboxes and databases used and their limits, read from `account_info`.
 - A create or a list for a reseller account is refused with the reason `Other` without calling the panel, so a user account is never made in place of a reseller.
+- The plugin icon (`assets/icon.png`) and the marketplace cover use the official Control Web Panel logo from control-webpanel.com, unaltered, replacing the drawn icon. The vendor publishes no SVG of the mark, so the icon is a PNG, which the host accepts.
+
+### Fixed
+
+- A package change now uses the account update route with the package name. The package change route takes a package id and refused a name.
 
 ### Changed
 

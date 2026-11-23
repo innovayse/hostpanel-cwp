@@ -24,11 +24,8 @@ internal sealed class CwpAccountForm
     /// <summary>Gets the account password.</summary>
     public string? Pass { get; init; }
 
-    /// <summary>Gets the hosting package assigned on creation.</summary>
+    /// <summary>Gets the hosting package, by name, assigned on creation or moved to by an update.</summary>
     public string? Package { get; init; }
-
-    /// <summary>Gets the package an account is moved to.</summary>
-    public string? NewPackage { get; init; }
 
     /// <summary>Gets the contact address of the account.</summary>
     public string? Email { get; init; }
@@ -59,7 +56,6 @@ internal sealed class CwpAccountForm
         AddIfSet(fields, "user", User);
         AddIfSet(fields, "pass", Pass);
         AddIfSet(fields, "package", Package);
-        AddIfSet(fields, "newpackage", NewPackage);
         AddIfSet(fields, "email", Email);
         AddIfSet(fields, "inode", Number(Inode));
         AddIfSet(fields, "limit_nproc", Number(LimitNproc));
