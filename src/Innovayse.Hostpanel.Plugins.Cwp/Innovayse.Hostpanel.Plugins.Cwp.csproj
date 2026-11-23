@@ -20,6 +20,8 @@
     <!-- The manifest lives at the repository root; it is copied beside the assembly so the tests read the file that ships. -->
     <None Include="..\..\plugin.json" Link="plugin.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../assets/icon.png" Link="assets/icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The agent profile and helpers named by sshAgentProfile, copied beside the assembly so the tests check the files that ship. -->
+    <None Include="../../agent/**" Link="agent/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

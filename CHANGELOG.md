@@ -10,6 +10,7 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Added
 
+- SSH key agent profile: the package carries `agent/profile.conf` and the seven helpers in `agent/helpers` (account check, website and database create and remove, PHP versions), and `plugin.json` names the profile with `sshAgentProfile` (`cwp`). A host that reads the field gives the SSH key agent on a CWP server this profile and these helpers, so key management, websites and databases of CWP accounts no longer depend on the host's own copy. A host that does not read the field ignores it.
 - Account read (`provisioningPanelAccount`): one account of a server, read from the `list` action of `/v1/account` filtered to its user name. An account the list does not hold is answered as not found, and a list the panel refuses as a refusal with the reason `Other`.
 - The server address an account is bound to (`ip_address` of the account list) is now reported for an account, in the account read and in the account listing. A blank value, or text that is not an IP address, is left unknown.
 

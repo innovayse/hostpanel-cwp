@@ -1,0 +1,2 @@
+# Shell scripts and the agent profile are shipped to Linux servers: a Windows checkout with autocrlf must not turn them into CRLF.
+agent/** text eol=lf

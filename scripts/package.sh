@@ -4,8 +4,9 @@
 #
 # Usage: scripts/package.sh <output-dir>
 #
-# The folder holds exactly six things: the plugin assembly, plugin.json, CHANGELOG.md, assets/icon.png (the icon
-# plugin.json names), the licence and screenshots/ (the images the marketplace shows, read from the package). Never copy the build output wholesale. That folder also holds Hostpanel.Sdk.dll
+# The folder holds exactly seven things: the plugin assembly, plugin.json, CHANGELOG.md, assets/icon.png (the icon
+# plugin.json names), the licence, screenshots/ (the images the marketplace shows, read from the package) and agent/
+# (the SSH key agent profile and helpers that plugin.json names in sshAgentProfile). Never copy the build output wholesale. That folder also holds Hostpanel.Sdk.dll
 # and the Microsoft.Extensions.* assemblies; the host refuses a package that carries an assembly it already provides
 # (PLUGIN_HOST_ASSEMBLY_REFUSED), and a second copy of the SDK would give the process two distinct plugin contracts after
 # which every cast in the host fails.
@@ -42,6 +43,10 @@ cp -- assets/icon.png "$out/assets/"
 cp -- LICENSE "$out/"
 mkdir -p -- "$out/screenshots"
 cp -- screenshots/*.webp "$out/screenshots/"
+# cp -p keeps the executable bit of the helpers.
+mkdir -p -- "$out/agent/helpers"
+cp -- agent/profile.conf "$out/agent/"
+cp -p -- agent/helpers/* "$out/agent/helpers/"
 
 echo "Staged $out:"
 ls -1 "$out"

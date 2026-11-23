@@ -40,7 +40,14 @@ src/Innovayse.Hostpanel.Plugins.<Name>/
 
 ## The package
 
-A package is a folder with exactly these entries: the plugin assembly, `plugin.json`, `CHANGELOG.md` (the marketplace reads the release notes of the version from it), `screenshots/` (the images the marketplace shows), `assets/icon.png` (the icon `plugin.json` names, the official PNG mark of the vendor, at most 256 KiB) and `LICENSE`. `scripts/package.sh <folder>` stages it from a Release build. Never copy the whole build output.
+A package is a folder with exactly these entries: the plugin assembly, `plugin.json`, `CHANGELOG.md` (the marketplace reads the release notes of the version from it), `screenshots/` (the images the marketplace shows), `agent/` (the SSH key agent profile and helpers that `sshAgentProfile` names), `assets/icon.png` (the icon `plugin.json` names, the official PNG mark of the vendor, at most 256 KiB) and `LICENSE`. `scripts/package.sh <folder>` stages it from a Release build. Never copy the whole build output.
+
+## The SSH key agent profile
+
+- `plugin.json` names the profile with `sshAgentProfile` (`cwp`). Only a plugin that lists `provisioningPanel` may, and `generic-linux` is the host's own and is never named.
+- The package carries the profile at `agent/profile.conf` and one file per helper directly in `agent/helpers`. The profile sets only keys the agent defines, has `provider` equal to the profile id, leaves `binding` empty and keeps `account_check_command` and `helper_dir` in the agent's standard libexec directory. `AgentPackageTests` runs the host's `PluginAgentPackageChecker` over these files.
+- Helpers are shell scripts for Linux: LF line endings (`.gitattributes` pins them) and the executable bit, which `scripts/package.sh` keeps with `cp -p`. A helper reads no setting of the plugin, and `HP_ROOT` is a test seam only.
+- A change to a helper comes with a test in `tests/agent`, which runs the real helper against a stand-in server tree with fake tools.
 
 ## Signing
 
