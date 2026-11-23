@@ -16,6 +16,7 @@ STATE="$ROOT/var/lib/hostpanel-ssh-key-agent"
 VHOSTS="$ROOT/usr/local/apache/conf.d/vhosts"
 APACHECTL="$ROOT/usr/local/apache/bin/apachectl"
 FPM_PREFIX="/opt/alt/php-fpm"
+CLI_PREFIX="/opt/alt/php"
 MARKER="# hostpanel-ssh-key-agent managed"
 PHP_BEGIN="# hostpanel-ssh-key-agent php begin"
 PHP_END="# hostpanel-ssh-key-agent php end"
@@ -217,17 +218,33 @@ hp_insert_handler() {
 hp_apache_test() { "$APACHECTL" -t >/dev/null 2>&1; }
 hp_fpm_test() { "$ROOT$FPM_PREFIX$1/usr/sbin/php-fpm" -t -y "$ROOT$FPM_PREFIX$1/usr/etc/php-fpm.conf" >/dev/null 2>&1; }
 
-# hp_php_versions: the installed php-fpm versions as "N.N", one per line, sorted (/opt/alt/php-fpm83 is 8.3). The one
-# place that knows which versions this server offers: the php-versions helper prints it and ensure-website accepts
-# nothing else.
+# hp_php_versions: the installed PHP versions as "N.N<TAB>/abs/path/to/php", one per line, sorted (/opt/alt/php-fpm83 is
+# 8.3). A version counts when its php-fpm binary and its CLI binary (the alt-php tree of CWP's PHP selector,
+# /opt/alt/php83/usr/bin/php) are both there. The one place that knows which versions this server offers: the
+# php-versions helper prints it and ensure-website accepts nothing else. The path is the logical one, without HP_ROOT.
 hp_php_versions() {
-  local dir nn
+  local dir nn cli
   for dir in "$ROOT$FPM_PREFIX"[0-9][0-9]*; do
     [ -x "$dir/usr/sbin/php-fpm" ] || continue
     nn="${dir##*/php-fpm}"
     [[ "$nn" =~ ^[0-9]{2,3}$ ]] || continue
-    printf '%s.%s\n' "${nn:0:1}" "${nn:1}"
+    cli="$CLI_PREFIX$nn/usr/bin/php"
+    [ -x "$ROOT$cli" ] || continue
+    printf '%s.%s\t%s\n' "${nn:0:1}" "${nn:1}" "$cli"
   done | sort -t. -k1,1n -k2,2n
+}
+
+# hp_php_cli <N.N>: the CLI binary of that version, empty when the server does not offer it.
+hp_php_cli() { hp_php_versions | awk -F '\t' -v v="$1" '$1 == v { print $2 }'; }
+
+# hp_docroot_allowed <real path>: true when the path is inside the home (HOME_REAL, the real path of it) and never in
+# .ssh or .conf.
+hp_docroot_allowed() {
+  case "$1" in
+    "$HOME_REAL"/.ssh|"$HOME_REAL"/.ssh/*|"$HOME_REAL"/.conf|"$HOME_REAL"/.conf/*) return 1 ;;
+    "$HOME_REAL"/*) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
 # hp_vhost_files <hostname>: the http and https vhost files that exist for the hostname.

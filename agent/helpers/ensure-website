@@ -9,7 +9,9 @@
 #       everything is restored when a test fails.
 # Usage (root, called by hostpanel-ssh-key-agent): ensure-website <account> <hostname> <docroot> <php|""> <link_root 0|1>
 # Exit: 0 done, 2 bad arguments, 3 not the account's (hostname, vhost or docroot), 4 conflict (vhost serves another
-#       document root), 5 php version not installed, other = failed. Prints one `RESULT {"changed":true|false}` line.
+#       document root; with link_root, anything at the link point that is not a symlink), 5 php version not installed,
+#       other = failed. Prints one `RESULT {"changed":true|false[,"php_cli":"/abs/php"]}` line; php_cli is there when a
+#       php version was asked for.
 set -euo pipefail
 HELPER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=hp-common.sh
@@ -32,22 +34,28 @@ DOMAIN="$(hp_mysql -e "SELECT domain FROM root_cwp.user WHERE username='$ACCOUNT
 # The document root resolves inside the home and never into .ssh or .conf (a symlink cannot lead out either).
 HOME_REAL="$(realpath -- "$HOME_DIR")"
 TARGET="$(realpath -m -- "$HOME_DIR/$DOCROOT")"
-case "$TARGET" in
-  "$HOME_REAL"/.ssh|"$HOME_REAL"/.ssh/*|"$HOME_REAL"/.conf|"$HOME_REAL"/.conf/*) hp_die "$EXIT_BAD_ARGS" "docroot not allowed" ;;
-  "$HOME_REAL"/*) ;;
-  *) hp_die "$EXIT_BAD_ARGS" "docroot outside the home" ;;
-esac
+hp_docroot_allowed "$TARGET" || hp_die "$EXIT_BAD_ARGS" "docroot not allowed"
 DOCROOT_L="$HOME_L/$DOCROOT"
 
-NN=""; FPM_L=""; FPM=""; POOL=""; SOCK=""
+# With link_root the last component is the link point: the deployer makes it as a symlink, so it is never created here
+# and the directories to create are those of its parent. Anything at the link point that is not a symlink (a directory
+# of the account's own, a file) is a conflict and is never removed.
+CREATE_BASE="$TARGET"
+if [ "$LINK" = 1 ]; then
+  CREATE_BASE="$(realpath -m -- "$HOME_DIR/$(dirname -- "$DOCROOT")")"
+  [ "$CREATE_BASE" = "$HOME_REAL" ] || hp_docroot_allowed "$CREATE_BASE" || hp_die "$EXIT_BAD_ARGS" "docroot not allowed"
+  if { [ -e "$HOME_DIR/$DOCROOT" ] || [ -L "$HOME_DIR/$DOCROOT" ]; } && [ ! -L "$HOME_DIR/$DOCROOT" ]; then
+    hp_die "$EXIT_CONFLICT" "$DOCROOT exists and is not a symlink"
+  fi
+fi
+
+NN=""; FPM_L=""; FPM=""; POOL=""; SOCK=""; PHP_CLI=""
 if [ -n "$PHP" ]; then
   NN="${PHP/./}"
   FPM_L="$FPM_PREFIX$NN"
   FPM="$ROOT$FPM_L"
-  case $'\n'"$(hp_php_versions)"$'\n' in
-    *$'\n'"$PHP"$'\n'*) ;;
-    *) hp_die "$EXIT_PHP_UNSUPPORTED" "php $PHP is not installed" ;;
-  esac
+  PHP_CLI="$(hp_php_cli "$PHP")"
+  [ -n "$PHP_CLI" ] || hp_die "$EXIT_PHP_UNSUPPORTED" "php $PHP is not installed"
   POOL="$FPM/usr/etc/php-fpm.d/users/$ACCOUNT.conf"
   SOCK="$FPM_L/usr/var/sockets/$ACCOUNT.sock"
 fi
@@ -64,22 +72,22 @@ hp_guard
 CHANGED=0; VHOST_CHANGED=0; POOL_CHANGED=0
 
 # 1. Document root: missing directories are created owned by the account, group nobody, setgid. With link_root the
-#    last component is left to whoever makes the symlink.
+#    link point is never created and the directories of its parent are (see CREATE_BASE).
 DOCROOT_CREATED="$(hp_reg_get website "$HOSTN" docroot_created)"; DOCROOT_CREATED="${DOCROOT_CREATED:-0}"
 OWNER_UID="$(stat -c '%u' "$HOME_REAL")"
-IFS=/ read -r -a PARTS <<< "${TARGET#"$HOME_REAL"/}"
+PARTS=()
+if [ "$CREATE_BASE" != "$HOME_REAL" ]; then
+  IFS=/ read -r -a PARTS <<< "${CREATE_BASE#"$HOME_REAL"/}"
+fi
 CUR="$HOME_REAL"
 for i in "${!PARTS[@]}"; do
   CUR="$CUR/${PARTS[$i]}"
   [ ! -e "$CUR" ] && [ ! -L "$CUR" ] || continue
-  if [ "$LINK" = 1 ] && [ "$i" -eq $(( ${#PARTS[@]} - 1 )) ]; then
-    continue
-  fi
   mkdir -- "$CUR"
   hp_track_dir "$CUR"
   "$BIN/chown" -h "$OWNER_UID:$WEB_GROUP" "$CUR"
   chmod 2750 "$CUR"
-  if [ "$i" -eq $(( ${#PARTS[@]} - 1 )) ]; then
+  if [ "$LINK" = 0 ] && [ "$i" -eq $(( ${#PARTS[@]} - 1 )) ]; then
     DOCROOT_CREATED=1
   fi
   CHANGED=1
@@ -202,7 +210,12 @@ if [ "$VHOST_CHANGED" = 1 ]; then
 fi
 
 if [ "$CHANGED" = 1 ]; then
-  hp_result '{"changed":true}'
+  CHANGED_JSON=true
 else
-  hp_result '{"changed":false}'
+  CHANGED_JSON=false
+fi
+if [ -n "$PHP" ]; then
+  hp_result "{\"changed\":$CHANGED_JSON,\"php_cli\":\"$PHP_CLI\"}"
+else
+  hp_result "{\"changed\":$CHANGED_JSON}"
 fi

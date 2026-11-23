@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# What: lists the php versions this CWP server offers, one "N.N" per line, sorted (agent: ping `php_versions`).
-#       They are the installed /opt/alt/php-fpm<NN> directories that hold a php-fpm binary; ensure-website accepts
-#       exactly these. Prints nothing when none is installed. Read only.
+# What: lists the php versions this CWP server offers, one "N.N<TAB>/abs/path/to/php" per line, sorted (agent: ping
+#       `php_versions` and `php_cli`). A version is an installed /opt/alt/php-fpm<NN> directory that holds a php-fpm binary
+#       and whose /opt/alt/php<NN>/usr/bin/php CLI is there; ensure-website accepts exactly these. Prints nothing when
+#       none is installed. Read only.
 # Usage (root, called by hostpanel-ssh-key-agent): php-versions
 # Exit: 0 always unless the arguments are wrong (2).
 set -euo pipefail

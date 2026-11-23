@@ -27,6 +27,7 @@ EXIT_LIMIT = 6
 EXIT_FAILED = 1
 
 MARKER = "# hostpanel-ssh-key-agent managed\n"
+PHP83_CLI = "/opt/alt/php83/usr/bin/php"
 
 FAKE_APACHECTL = """#!/bin/sh
 echo "apachectl $*" >> "$HP_ROOT/calls.log"
@@ -40,6 +41,9 @@ exit 0
 """
 FAKE_LOGGER = """#!/bin/sh
 echo "$(basename "$0") $*" >> "$HP_ROOT/calls.log"
+"""
+FAKE_PHP_CLI = """#!/bin/sh
+exit 0
 """
 FAKE_OPENSSL = """#!/bin/sh
 echo %s
@@ -104,6 +108,7 @@ class HelperTestCase(unittest.TestCase):
         os.makedirs(os.path.join(self.root, "opt/alt/php-fpm83/usr/var/sockets"))
         write_executable(os.path.join(self.root, "usr/local/apache/bin/apachectl"), FAKE_APACHECTL)
         write_executable(os.path.join(self.root, "opt/alt/php-fpm83/usr/sbin/php-fpm"), FAKE_PHP_FPM)
+        write_executable(os.path.join(self.root, "opt/alt/php83/usr/bin/php"), FAKE_PHP_CLI)
         write_executable(os.path.join(self.root, "usr/bin/mysql"), FAKE_MYSQL)
         write_executable(os.path.join(self.root, "usr/bin/openssl"), FAKE_OPENSSL)
         for tool in ("chown", "chgrp", "systemctl"):
@@ -170,7 +175,7 @@ class WebsiteHelperTests(HelperTestCase):
 
     def test_ensure_creates_everything_and_is_idempotent(self):
         first = self.ensure()
-        self.assertEqual((first.code, first.result), (0, {"changed": True}))
+        self.assertEqual((first.code, first.result), (0, {"changed": True, "php_cli": PHP83_CLI}))
         vhost = self.vhost()
         self.assertTrue(vhost.startswith(MARKER))
         self.assertIn("DocumentRoot /home/alice/sites/app", vhost)
@@ -185,7 +190,7 @@ class WebsiteHelperTests(HelperTestCase):
         self.assertIn("apachectl graceful", calls)
         before = (vhost, self.pool_text())
         again = self.ensure()
-        self.assertEqual((again.code, again.result), (0, {"changed": False}))
+        self.assertEqual((again.code, again.result), (0, {"changed": False, "php_cli": PHP83_CLI}))
         self.assertEqual((self.vhost(), self.pool_text(), self.calls().count("graceful")), (before[0], before[1], 1))
 
     def test_pool_lines_for_a_symlink_switch_only_with_link_root(self):
@@ -194,10 +199,10 @@ class WebsiteHelperTests(HelperTestCase):
         self.ensure(link="0")
         for line in lines:
             self.assertNotIn(line, self.pool_text())
-        self.assertEqual(self.ensure().result, {"changed": True})
+        self.assertEqual(self.ensure(hostname="www.example.com", docroot="releases/live").result, {"changed": True, "php_cli": PHP83_CLI})
         for line in lines:
             self.assertEqual(self.pool_text().count(line), 1, line)
-        self.ensure()
+        self.ensure(hostname="www.example.com", docroot="releases/live")
         for line in lines:
             self.assertEqual(self.pool_text().count(line), 1, line)
 
@@ -211,7 +216,8 @@ class WebsiteHelperTests(HelperTestCase):
         self.assertFalse(os.path.exists(os.path.join(self.home, "releases/live")))
 
     def test_without_php_there_is_no_pool_and_no_handler(self):
-        self.assertEqual(self.ensure(php="", link="0").code, 0)
+        outcome = self.ensure(php="", link="0")
+        self.assertEqual((outcome.code, outcome.result), (0, {"changed": True}))
         self.assertNotIn("SetHandler", self.vhost())
         self.assertFalse(os.path.exists(self.pool))
 
@@ -224,14 +230,49 @@ class WebsiteHelperTests(HelperTestCase):
     def test_a_link_root_without_php_is_refused(self):
         self.assertEqual(self.ensure(php="", link="1").code, EXIT_BAD_ARGS)
 
-    def test_php_versions_lists_the_installed_php_fpm_versions_as_dotted_and_sorted(self):
-        for name in ("php-fpm81", "php-fpm810"):
-            write_executable(os.path.join(self.root, "opt/alt", name, "usr/sbin/php-fpm"), FAKE_PHP_FPM)
+    def test_php_versions_lists_version_and_cli_path_separated_by_a_tab_and_sorted(self):
+        for nn in ("81", "810"):
+            write_executable(os.path.join(self.root, "opt/alt", "php-fpm" + nn, "usr/sbin/php-fpm"), FAKE_PHP_FPM)
+            write_executable(os.path.join(self.root, "opt/alt", "php" + nn, "usr/bin/php"), FAKE_PHP_CLI)
+        write_executable(os.path.join(self.root, "opt/alt/php-fpm82/usr/sbin/php-fpm"), FAKE_PHP_FPM)  # no CLI: not offered
         os.makedirs(os.path.join(self.root, "opt/alt/php-fpm74/usr/sbin"))  # no binary: not installed
         os.makedirs(os.path.join(self.root, "opt/alt/php-fpm-extra/usr/sbin"))
         done = subprocess.run(["bash", os.path.join(HELPERS, "php-versions")], env=dict(os.environ, HP_ROOT=self.root),
                               capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
-        self.assertEqual((done.returncode, done.stdout.split()), (0, ["8.1", "8.3", "8.10"]))
+        self.assertEqual((done.returncode, done.stdout), (0, "8.1\t/opt/alt/php81/usr/bin/php\n"
+                                                           "8.3\t/opt/alt/php83/usr/bin/php\n"
+                                                           "8.10\t/opt/alt/php810/usr/bin/php\n"))
+
+    def test_a_php_version_without_its_cli_is_refused(self):
+        os.remove(os.path.join(self.root, "opt/alt/php83/usr/bin/php"))
+        self.assertEqual(self.ensure().code, EXIT_PHP_UNSUPPORTED)
+        self.assertEqual(os.listdir(self.vhosts), [])
+
+    def test_link_root_never_creates_the_link_point_or_anything_under_it(self):
+        self.assertEqual(self.ensure(docroot="a/b/current").code, 0)
+        self.assertTrue(os.path.isdir(os.path.join(self.home, "a/b")))
+        self.assertFalse(os.path.lexists(os.path.join(self.home, "a/b/current")))
+        self.assertEqual(self.ensure(hostname="www.example.com", docroot="live").code, 0)
+        self.assertFalse(os.path.lexists(os.path.join(self.home, "live")))
+        os.symlink(os.path.join(self.home, "releases/one"), os.path.join(self.home, "a/b/dangling"))
+        self.assertEqual(self.ensure(hostname="x.example.com", docroot="a/b/dangling").code, 0)
+        self.assertFalse(os.path.lexists(os.path.join(self.home, "releases")))
+
+    def test_link_root_accepts_an_existing_symlink_at_the_link_point(self):
+        os.makedirs(os.path.join(self.home, "releases/one"))
+        os.symlink(os.path.join(self.home, "releases/one"), os.path.join(self.home, "current"))
+        self.assertEqual(self.ensure(docroot="current").code, 0)
+        self.assertTrue(os.path.islink(os.path.join(self.home, "current")))
+
+    def test_an_existing_directory_at_the_link_point_is_a_conflict_and_is_kept(self):
+        os.makedirs(os.path.join(self.home, "sites/app"))
+        with open(os.path.join(self.home, "sites/app/index.html"), "w") as handle:
+            handle.write("kept")
+        self.assertEqual(self.ensure().code, EXIT_CONFLICT)
+        self.assertTrue(os.path.isfile(os.path.join(self.home, "sites/app/index.html")))
+        self.assertEqual(os.listdir(self.vhosts), [])
+        self.assertFalse(os.path.exists(self.pool))
+        self.assertNotIn("reload", self.calls())
 
     def test_php_version_that_is_not_installed_is_refused_and_changes_nothing(self):
         self.assertEqual(self.ensure(php="7.4").code, EXIT_PHP_UNSUPPORTED)
