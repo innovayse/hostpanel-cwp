@@ -68,6 +68,33 @@ Operators and the host change in these ways when a server moves from the provide
 | `process_limit` | number | no | The most processes a new account may run at once. Defaults to 40. |
 | `open_file_limit` | number | no | The most files a new account may hold open at once. Defaults to 150. |
 
+## Jailed SSH enrolment
+
+`agent/profile.conf` ships with `jail_enrol = false`. Turn it on per server and a customer gets SSH by adding the first key in Hostpanel, with nothing run by hand on the server. It assumes that the server's customer sshd chroots `jail_group` into `jail_root/%u` (for example `Match Group sftp-ssh` with `ChrootDirectory /home/jail/%u`) and that Jailkit is installed. Set the keys in `/etc/hostpanel-ssh-key-agent/agent.conf` on the server, not in the package.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `jail_enrol` | `false` | Enrol the account on its first key and withdraw it on the last. |
+| `jail_root` | `/home/jail` | Parent of every jail, owned by root. |
+| `jail_group` | `sftp-ssh` | The group the customer sshd chroots. Leave `ssh_group` empty while this is on. |
+| `jail_sections` | `basicshell,editors,extendedshell,netutils,terminfo` | The `jk_init` sections copied into a new jail. |
+| `jail_shell` | `/bin/bash` | The login shell set on enrolment. |
+| `jail_extras` | `uname`, `id`, `hostname`, `dircolors`, `rsync`, `tar`, `gzip`, `unzip`, `/etc/bashrc`, `/etc/profile.d/colorls.sh` and `/etc/DIR_COLORS` | Paths copied into the jail with `jk_cp -f`, binaries together with their libraries. A path missing on the server is skipped, and one already in the jail costs no copy. A bare Jailkit tree has no `uname`, which a login profile script calls, and no `ll`, which `colorls.sh` defines. `rsync`, `tar`, `gzip` and `unzip` let a CI job deploy a site over SSH. An entry that is or holds private key material (a `private` directory, or a file named `*.key`, `ssh_host_*_key`, `privkey*.pem`, `*.p12`, `*.pfx` or `*.jks`) is refused, and enrolment fails before anything is built. Never list `/etc/pki/tls`. |
+| `systemd_unit_dir` | `/etc/systemd/system` | Where the unit that bind mounts the home is written. |
+
+On a CWP server the account check (`agent/helpers/account-check`) still decides first: an account that CWP does not hold, a suspended one (`usermod -L`) and a denied one are never enrolled. While the switch is on, an account that passes every check reports the shell as enabled even before it is jailed, because adding a key is what gives it SSH.
+
+**On adding a key**, before the key is written (each step is skipped when it is already done, and a failure refuses the add with `internal_error` and writes no key):
+
+1. `jk_init -f -j <jail_root>/<user> <jail_sections>` when the jail has no `etc/`.
+2. The user is appended to the jail's own `etc/passwd` and `etc/group`.
+3. `<jail>/home/<user>` is created and the real home (`/home/<user>`, which is where CWP keeps the site) is bind mounted onto it by a persistent systemd mount unit, then enabled and started. Customer files are never moved or copied.
+4. `usermod -aG <jail_group> <user>`, and `usermod -s <jail_shell> <user>` when the shell was a disabled one.
+
+**On revoking the last managed key**, when the account is in `jail_group` and holds no hand installed key either, the agent runs `gpasswd -d <user> <jail_group>`, and `usermod -s /sbin/nologin` when the shell is still `jail_shell`. The jail and its mount stay, so the next key turns SSH on again at once. Both events go to the audit log as `jail_enrol` and `jail_withdraw`.
+
+**Removing a jail by hand.** While the bind mount is active, `<jail_root>/<user>/home/<user>` is the customer's website, and `rm -rf` on the jail would delete it. First run `findmnt -R <jail_root>/<user>` and continue only when it prints nothing. Then disable and stop the mount unit, delete its file, run `systemctl daemon-reload`, and remove the jail with `rm -rf --one-file-system <jail_root>/<user>`. The agent does this itself for a hosting account that was terminated on CWP (the `remove-jail` operation, agent 1.4.0 and later), and refuses while anything is still mounted inside the jail.
+
 ## Host version
 
 `minHostVersion` in `plugin.json` is `0.8.0`, the first host version that knows the capabilities `provisioningPanelLogin` and `provisioningPanelPackages`, which an older host refuses. The host does not load panel plugins (`IProvisioningPanelPlugin`, `IPanelTransport` and `serverModules`) yet, so this plugin does nothing on a host today.
