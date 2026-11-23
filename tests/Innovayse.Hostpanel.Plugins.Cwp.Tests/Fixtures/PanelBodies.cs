@@ -34,6 +34,21 @@ public static class PanelBodies
         """;
 
     /// <summary>
+    /// An account list shaped from the panel's API documentation and not captured from a live panel: an account with an IPv4
+    /// address, one with an IPv6 address padded with spaces, one with a blank address, one with a word in place of an address
+    /// and one with no address.
+    /// </summary>
+    public const string AccountListWithAddresses =
+        """
+        {"status":"OK","msj":[
+        {"username":"acme","domain":"acme.example.com","package_name":"default","status":"active","ip_address":"203.0.113.10"},
+        {"username":"globex","domain":"globex.example.com","package_name":"premium","status":"suspended","ip_address":" 2001:db8::5 "},
+        {"username":"initech","domain":"initech.example.com","status":"active","ip_address":"  "},
+        {"username":"hooli","domain":"hooli.example.com","status":"active","ip_address":"shared"},
+        {"username":"umbrella","domain":"umbrella.example.com","status":"active"}]}
+        """;
+
+    /// <summary>
     /// An account detail with the quota and usage figures, in megabytes and counts, shaped from the panel's API documentation
     /// and not captured from a live panel.
     /// </summary>
