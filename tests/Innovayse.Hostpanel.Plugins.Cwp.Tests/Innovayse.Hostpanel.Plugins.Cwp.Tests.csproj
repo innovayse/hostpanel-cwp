@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <!-- Hostpanel.Sdk.Packaging, which checks the package the way the host does, targets net9.0 only; the plugin itself stays on net8.0. -->
+    <TargetFramework>net9.0</TargetFramework>
     <RootNamespace>Innovayse.Hostpanel.Plugins.Cwp.Tests</RootNamespace>
     <AssemblyName>Innovayse.Hostpanel.Plugins.Cwp.Tests</AssemblyName>
     <IsPackable>false</IsPackable>
@@ -13,6 +15,7 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="Hostpanel.Sdk.Packaging" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />
   </ItemGroup>
 

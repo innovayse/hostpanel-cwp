@@ -14,7 +14,9 @@ Tests come with the code, in the same change.
 | `Architecture/` | the layer rule, below |
 | `Fixtures/` | the stand-in panel, the transport, the harness and the invented samples, documented like any other code |
 
-`PluginManifestTests`, `PluginListingTests`, `ReleaseMetadataTests` and `OwnershipTests` stay at the root of the test project.
+`PluginManifestTests`, `PluginListingTests`, `ReleaseMetadataTests`, `OwnershipTests` and `AgentPackageTests` stay at the root of the test project.
+
+The agent helpers in `agent/helpers` are tested outside the .NET project, in `tests/agent` (Python `unittest`): each helper runs as a process against a stand-in server tree in a temporary directory, with fake `apachectl`, `php-fpm`, `mysql` and the like, and the tests read its exit code and its `RESULT` line.
 
 ## No network, no host, no mocks of our own code
 
@@ -31,10 +33,11 @@ Tests come with the code, in the same change.
 
 ## Running
 
-Needs the .NET 8 SDK only.
+Needs the .NET 9 SDK (the tests target net9.0 because `Hostpanel.Sdk.Packaging` does; the plugin stays on net8.0) and Python 3 with bash for the helper tests.
 
 ```bash
 dotnet test
+python3 -m unittest discover -s tests/agent
 ```
 
 CI runs the same command with warnings as errors.

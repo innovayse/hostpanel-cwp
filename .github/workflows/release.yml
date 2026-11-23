@@ -111,9 +111,11 @@ jobs:
             exit 1
           fi
 
+      # The plugin builds for net8.0; its tests target net9.0 because Hostpanel.Sdk.Packaging, which checks the agent
+      # files, does. The 9.0 SDK builds both.
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: "9.0.x"
 
       - name: Check the tag against the manifest and the project
         id: version
@@ -153,6 +155,9 @@ jobs:
 
       - name: Test
         run: dotnet test Innovayse.Hostpanel.Plugins.Cwp.sln -c Release --no-build
+
+      - name: Test the agent helpers
+        run: python3 -m unittest discover -s tests/agent -v
 
       - name: Stage the plugin folder
         run: sh scripts/package.sh "stage/$PLUGIN_ID"

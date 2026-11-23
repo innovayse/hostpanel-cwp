@@ -34,7 +34,7 @@ public sealed partial class PluginManifestTests
 
     /// <summary>Reads the manifest that ships with the plugin.</summary>
     /// <returns>The parsed manifest.</returns>
-    private static PluginManifest ReadManifest()
+    internal static PluginManifest ReadManifest()
     {
         var json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "plugin.json"));
         return JsonSerializer.Deserialize<PluginManifest>(json, HostJsonOptions)!;
@@ -96,6 +96,21 @@ public sealed partial class PluginManifestTests
         typeof(IProvisioningPanelLoginPlugin).IsAssignableFrom(typeof(CwpProvisioningPlugin)).Should().BeTrue();
         typeof(IProvisioningPanelPackagesPlugin).IsAssignableFrom(typeof(CwpProvisioningPlugin)).Should().BeTrue();
         typeof(IProvisioningPanelAccountPlugin).IsAssignableFrom(typeof(CwpProvisioningPlugin)).Should().BeTrue();
+    }
+
+    /// <summary>
+    /// The manifest names the <c>cwp</c> SSH key agent profile, a well formed id that is not the host's reserved one, and
+    /// declares the panel capability the host requires of a plugin that names a profile.
+    /// </summary>
+    [Fact]
+    public void Manifest_NamesTheCwpSshAgentProfile()
+    {
+        var manifest = ReadManifest();
+
+        manifest.SshAgentProfile.Should().Be("cwp");
+        PluginSshAgentLayout.IsValidProfileId(manifest.SshAgentProfile).Should().BeTrue();
+        manifest.SshAgentProfile.Should().NotBe(PluginSshAgentLayout.ReservedProfile);
+        manifest.Capabilities.Should().Contain(PluginCapabilities.ProvisioningPanel);
     }
 
     /// <summary>The plugin serves the CWP7 server module and the list passes the SDK's own rules for module ids.</summary>

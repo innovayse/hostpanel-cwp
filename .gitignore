@@ -24,3 +24,4 @@ Thumbs.db
 *.sig
 TestResults/
 stage/
+__pycache__/

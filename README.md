@@ -22,6 +22,7 @@ The plugin implements `IProvisioningPanelPlugin`, `IProvisioningPanelLoginPlugin
 | Account read | Reads the `list` action of `/v1/account` filtered to the account's user name and answers that account: the user name as its reference, the domain, the state, the package, the sign-in page address and the server address the account is bound to (`ip_address`). An account the list does not hold is answered as not found, and a list the panel refuses as a refusal with the reason `Other`. A server address that is blank or not an IP address is left unknown. |
 | Login details | Reads the account on `/v1/accountdetail` and answers the user name, the domain, the server's IP address and the sign-in page address. The panel never returns a password, so the details carry none: the client signs in with the password the host set. An account the panel does not hold is answered as not found. |
 | Package listing | Reads the `list` action of `/v1/packages` and answers each package with its name, disk quota, traffic quota, mailbox limit and database limit. A limit of zero is reported as no limit. The panel documents no inode or domain limit for a package, so those stay unknown. The connection test and the listing share this one call. |
+| SSH key agent profile | The package carries the profile the host's SSH key agent uses on a CWP server (`agent/profile.conf`) and the helpers it runs there (`agent/helpers`: the account check, website and database create and remove, and the list of PHP versions). `plugin.json` names it with `sshAgentProfile`. The files are checked in the tests with `PluginAgentPackageChecker` of `Hostpanel.Sdk.Packaging`, the same code the host checks an upload with, and the helpers run for real against a stand-in server tree in `tests/agent`. A host that does not read `sshAgentProfile` ignores it. |
 | Reseller accounts | Refused with the reason `Other`, for a create and for a list, without calling the panel. The plugin serves ordinary accounts only, and a user account is never made in place of a reseller. |
 
 The usage, list and package shapes follow the panel's published API documentation and have not been run against a live server.
@@ -73,22 +74,25 @@ Operators and the host change in these ways when a server moves from the provide
 
 ## Develop
 
-Needs the .NET 8 SDK and nothing else: no Hostpanel checkout, no running host and no panel. The panel is replaced by an in-process HTTP handler behind the transport in the tests.
+Needs the .NET 9 SDK (it builds the net8.0 plugin as well; the tests target net9.0 because `Hostpanel.Sdk.Packaging`, which checks the agent files, does) and Python 3 with bash for the helper tests, and nothing else: no Hostpanel checkout, no running host and no panel. The panel is replaced by an in-process HTTP handler behind the transport in the tests.
 
 ```bash
 dotnet build -c Release
 dotnet test -c Release --no-build
+python3 -m unittest discover -s tests/agent
 ```
 
 Layout:
 
 ```text
 src/Innovayse.Hostpanel.Plugins.Cwp/         the plugin project: Domain, Application, Infrastructure
-tests/Innovayse.Hostpanel.Plugins.Cwp.Tests/ tests that mirror the layers, plus the SDK contract checks and the architecture test
+tests/Innovayse.Hostpanel.Plugins.Cwp.Tests/ tests that mirror the layers, plus the SDK contract checks, the agent package check and the architecture test
+tests/agent/                                 the agent helpers run against a stand-in server tree (Python, unittest)
 plugin.json                                  manifest version 2
 assets/icon.png                              the plugin icon named by "icon" in plugin.json (the official PNG mark, at most 256 KiB)
 screenshots/                                 the cover and the screenshots the marketplace shows (WebP, at most 2 MiB each), shipped in the package
 design/                                      the editable SVG sources of the images (not packaged)
+agent/                                       the SSH key agent profile (profile.conf) and helpers named by "sshAgentProfile" in plugin.json, shipped in the package
 scripts/package.sh                           stages the folder that is signed and zipped
 rules/                                       the house rules, read them before a change
 .github/workflows/                           ci.yml and release.yml
@@ -100,7 +104,7 @@ Dependencies point inward only: Infrastructure uses Application and Domain, Appl
 
 1. Bump `version` in `plugin.json` and `Version` in `src/Innovayse.Hostpanel.Plugins.Cwp/Innovayse.Hostpanel.Plugins.Cwp.csproj` (a test fails when they differ) and add a `CHANGELOG.md` section headed `## [X.Y.Z]` with at least 10 characters of notes: the file ships inside the package and the release stops without it.
 2. Merge, then push a tag `v<version>` that equals the manifest version.
-3. `release.yml` builds and tests without any secret, then a second job in the protected `release` environment signs the staged folder (the plugin assembly, `plugin.json`, `CHANGELOG.md`, `assets/icon.png`, `screenshots/` and `LICENSE` only) and attaches the signed zip and its checksum to a GitHub release. A third job uploads that signed zip to the plugin marketplace.
+3. `release.yml` builds and tests without any secret, then a second job in the protected `release` environment signs the staged folder (the plugin assembly, `plugin.json`, `CHANGELOG.md`, `assets/icon.png`, `screenshots/`, `agent/` and `LICENSE` only) and attaches the signed zip and its checksum to a GitHub release. A third job uploads that signed zip to the plugin marketplace.
 
 The signing tool is checked out from the public Hostpanel repository at the commit held in the repository variable `HOSTPANEL_SIGNER_REF`, so the format a package is signed in is the code the host verifies it with.
 

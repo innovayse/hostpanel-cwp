@@ -21,6 +21,7 @@
   "integrationsCategory": "Provisioning",
   "capabilities": ["provisioningPanel", "provisioningPanelLogin", "provisioningPanelPackages", "provisioningPanelAccount"],
   "serverModules": ["cwp7"],
+  "sshAgentProfile": "cwp",
   "settings": [
     {
       "key": "user_panel_port",

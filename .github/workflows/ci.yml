@@ -30,9 +30,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      # The plugin builds for net8.0; its tests target net9.0 because Hostpanel.Sdk.Packaging, which checks the agent
+      # files, does. The 9.0 SDK builds both.
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: "9.0.x"
 
       - name: Restore
         run: dotnet restore Innovayse.Hostpanel.Plugins.Cwp.sln
@@ -42,6 +44,9 @@ jobs:
 
       - name: Test
         run: dotnet test Innovayse.Hostpanel.Plugins.Cwp.sln -c Release --no-build
+
+      - name: Test the agent helpers
+        run: python3 -m unittest discover -s tests/agent -v
 
   package:
     name: Package check
@@ -64,15 +69,19 @@ jobs:
         run: sh scripts/package.sh "$RUNNER_TEMP/package"
 
       # The host refuses a package that carries an assembly it already provides, so the staged folder must hold
-      # exactly the plugin assembly, plugin.json, CHANGELOG.md, assets/icon.png, LICENSE and the screenshots folder.
+      # exactly the plugin assembly, plugin.json, CHANGELOG.md, assets/icon.png, LICENSE, the screenshots folder and
+      # the agent folder.
       - name: Check the package contents
         run: |
           set -eu
           cd "$RUNNER_TEMP/package"
-          test "$(ls -1 | wc -l)" -eq 6
+          test "$(ls -1 | wc -l)" -eq 7
           test -f plugin.json
           test -f CHANGELOG.md
           test -f assets/icon.png
           test -f screenshots/cwp-cover.webp
           test -f LICENSE
+          test -f agent/profile.conf
+          test -x agent/helpers/ensure-website
+          test "$(ls -1 agent/helpers | wc -l)" -eq 7
           test -f Innovayse.Hostpanel.Plugins.Cwp.dll

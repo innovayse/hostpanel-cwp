@@ -4,7 +4,7 @@ Thank you for helping. Before you change anything, read the [rules](rules/README
 
 - Required for every change: XML docs on every member (private members and tests too), braces on every block, and tests in the same change.
 - Layers, naming, testing and the signing process are in [rules/plugin.md](rules/plugin.md), [rules/naming.md](rules/naming.md) and [rules/testing.md](rules/testing.md).
-- Build and test with the .NET 8 SDK: `dotnet test`. Warnings are errors.
+- Build and test with the .NET 9 SDK: `dotnet test`. Warnings are errors. The agent helpers have their own tests: `python3 -m unittest discover -s tests/agent`.
 - Keep a change small and focused, with a line in `CHANGELOG.md` when behaviour changes.
 - Never put credentials, real server addresses or API keys or signing keys in an issue, a pull request or a fixture.
 
