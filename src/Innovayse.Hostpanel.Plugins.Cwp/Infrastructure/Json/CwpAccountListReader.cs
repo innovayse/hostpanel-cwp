@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 using Innovayse.Hostpanel.Plugins.Cwp.Domain;
 using Innovayse.Hostpanel.Plugins.Cwp.Domain.Enums;
@@ -7,7 +9,8 @@ namespace Innovayse.Hostpanel.Plugins.Cwp.Infrastructure.Json;
 
 /// <summary>
 /// Reads the reply to the account list call: a list of account entries under <c>msj</c>. An entry without a user name is
-/// skipped, because an account the plugin cannot name is one the host cannot refer to.
+/// skipped, because an account the plugin cannot name is one the host cannot refer to. The server address is read only when
+/// it is an IP address, so a placeholder word is never passed on as one.
 /// </summary>
 internal static class CwpAccountListReader
 {
@@ -48,9 +51,28 @@ internal static class CwpAccountListReader
                 user,
                 CwpJson.ReadString(entry, CwpWireFields.Domain) ?? string.Empty,
                 string.Equals(state, SuspendedState, StringComparison.OrdinalIgnoreCase),
-                CwpJson.ReadString(entry, CwpWireFields.PackageName)));
+                CwpJson.ReadString(entry, CwpWireFields.PackageName))
+            {
+                IpAddress = ReadIpAddress(entry),
+            });
         }
 
         return accounts;
+    }
+
+    /// <summary>Reads the server address of an entry.</summary>
+    /// <param name="entry">The account entry.</param>
+    /// <returns>The address as the panel wrote it, or <see langword="null"/> when it is absent, blank or not an IP address.</returns>
+    private static string? ReadIpAddress(JsonElement entry)
+    {
+        var text = CwpJson.ReadString(entry, CwpWireFields.ListIpAddress)?.Trim();
+        if (!IPAddress.TryParse(text, out var address))
+        {
+            return null;
+        }
+
+        // The parser also accepts a bare number or a short form such as "10" or "1.2" as an IPv4 address, which the panel
+        // would never write for a server address, so only the four part spelling is taken.
+        return address.AddressFamily == AddressFamily.InterNetwork && text!.Count(character => character == '.') != 3 ? null : text;
     }
 }

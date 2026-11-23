@@ -189,12 +189,44 @@ internal sealed class CwpApiClient : ICwpApi
     }
 
     /// <inheritdoc/>
-    public async Task<IReadOnlyList<CwpAccountDetail>?> ListAccountsAsync(CwpConnection connection, CancellationToken ct)
+    public Task<IReadOnlyList<CwpAccountDetail>?> ListAccountsAsync(CwpConnection connection, CancellationToken ct)
+    {
+        return ReadAccountListAsync(connection, null, ct);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The user name is only a filter the panel may apply. The answer is searched for the account anyway, ignoring case like
+    /// the account detail lookup does, so a panel that returns every account still gives the right one.
+    /// </remarks>
+    public async Task<CwpAccountLookup?> ReadAccountAsync(CwpConnection connection, string username, CancellationToken ct)
+    {
+        var accounts = await ReadAccountListAsync(connection, username, ct);
+        if (accounts is null)
+        {
+            return null;
+        }
+
+        var account = accounts.FirstOrDefault(entry => string.Equals(entry.User, username, StringComparison.OrdinalIgnoreCase));
+        return account is null ? CwpAccountLookup.NotFound : CwpAccountLookup.Found(account);
+    }
+
+    /// <summary>Posts the account list call, optionally filtered to one user name, and reads the list.</summary>
+    /// <param name="connection">Where and how to reach the panel.</param>
+    /// <param name="username">The user name to filter by, or <see langword="null"/> for every account.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The accounts, or <see langword="null"/> when the panel refused the call.</returns>
+    /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
+    /// <exception cref="InvalidOperationException">The answer was empty, was not the panel's API or held no list.</exception>
+    private async Task<IReadOnlyList<CwpAccountDetail>?> ReadAccountListAsync(
+        CwpConnection connection,
+        string? username,
+        CancellationToken ct)
     {
         var raw = await PostAsync(
             connection,
             CwpEndpoints.Account,
-            new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.List },
+            new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.List, User = username },
             ct);
         var accounts = CwpAccountListReader.Read(raw);
 

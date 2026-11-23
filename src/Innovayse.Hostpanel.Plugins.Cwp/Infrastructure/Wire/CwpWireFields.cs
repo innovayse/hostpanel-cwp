@@ -27,6 +27,9 @@ internal static class CwpWireFields
     /// <summary>The hosting package name of an entry of the account list, of the package list and of an account detail's <c>account_info</c>.</summary>
     public const string PackageName = "package_name";
 
+    /// <summary>The server address an entry of the account list is bound to.</summary>
+    public const string ListIpAddress = "ip_address";
+
     /// <summary>The state text of an entry of the account list.</summary>
     public const string ListStatus = "status";
 

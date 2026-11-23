@@ -16,7 +16,7 @@ namespace Innovayse.Hostpanel.Plugins.Cwp.Application;
 
 /// <summary>
 /// Control Web Panel (CWP) hosting provisioning plugin: the entry point named in <c>plugin.json</c>. It implements the
-/// account operations of <see cref="IProvisioningPanelPlugin"/>, the login details and the package listing against
+/// account operations of <see cref="IProvisioningPanelPlugin"/>, the account read, the login details and the package listing against
 /// <see cref="ICwpApi"/> and is the one place that composes the Infrastructure client, since the host builds the plugin
 /// from its configuration and its transport.
 /// </summary>
@@ -29,7 +29,8 @@ namespace Innovayse.Hostpanel.Plugins.Cwp.Application;
 public sealed class CwpProvisioningPlugin :
     ProvisioningProviderBase,
     IProvisioningPanelLoginPlugin,
-    IProvisioningPanelPackagesPlugin
+    IProvisioningPanelPackagesPlugin,
+    IProvisioningPanelAccountPlugin
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "cwp";
@@ -510,15 +511,43 @@ public sealed class CwpProvisioningPlugin :
         var page = accounts
             .Skip(start)
             .Take(ListPageSize)
-            .Select(account => new PanelAccount(
-                account.User,
-                account.ReportedDomain,
-                account.Suspended ? PanelAccountStatus.Suspended : PanelAccountStatus.Active,
-                account.Package,
-                connection.UserPanelUrl))
+            .Select(account => ToPanelAccount(account, account.User, connection))
             .ToList();
         var next = start + page.Count;
         return PanelAccountListResult.Page(page, next < accounts.Count ? next.ToString(CultureInfo.InvariantCulture) : null);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The account comes from the account list filtered to its user name, because only the list carries the server address
+    /// the account is bound to. A list the panel refuses is a refusal, an account the list does not hold is not found.
+    /// </remarks>
+    public async Task<ValueResult<PanelAccount, PanelRefusalReason>> GetAccountAsync(
+        PanelAccountContext context,
+        CancellationToken ct)
+    {
+        var username = Reference(context.Service);
+        if (username is null)
+        {
+            return ValueResult<PanelAccount, PanelRefusalReason>.NotFound();
+        }
+
+        var connection = Connect(context.Server);
+        if (connection is null)
+        {
+            return ValueResult<PanelAccount, PanelRefusalReason>.Refused(PanelRefusalReason.Other);
+        }
+
+        var lookup = await _api.ReadAccountAsync(connection, username, ct);
+        if (lookup is null)
+        {
+            _logger.LogWarning("CWP refused the account read for service {ServiceId}.", context.Service.ServiceId);
+            return ValueResult<PanelAccount, PanelRefusalReason>.Refused(PanelRefusalReason.Other);
+        }
+
+        return lookup.Outcome == CwpLookupOutcome.Found
+            ? ValueResult<PanelAccount, PanelRefusalReason>.Done(ToPanelAccount(lookup.Account!, username, connection))
+            : ValueResult<PanelAccount, PanelRefusalReason>.NotFound();
     }
 
     /// <summary>Counts the accounts for the connection test.</summary>
@@ -570,6 +599,24 @@ public sealed class CwpProvisioningPlugin :
             _logger.LogWarning("CWP server {ServerId} has a saved host name or port that cannot make an address.", server.ServerId);
             return null;
         }
+    }
+
+    /// <summary>Maps an account the panel reported to the account the host reads.</summary>
+    /// <param name="account">The account as the panel's list reported it.</param>
+    /// <param name="reference">The reference to report: the panel's user name for a listing, the one the host asked for for a read, so the reference stays stable whatever case the panel spells the name in.</param>
+    /// <param name="connection">The connection that read it, for the sign-in page address.</param>
+    /// <returns>The account.</returns>
+    private static PanelAccount ToPanelAccount(CwpAccountDetail account, string reference, CwpConnection connection)
+    {
+        return new PanelAccount(
+            reference,
+            account.ReportedDomain,
+            account.Suspended ? PanelAccountStatus.Suspended : PanelAccountStatus.Active,
+            account.Package,
+            connection.UserPanelUrl)
+        {
+            IpAddress = account.IpAddress,
+        };
     }
 
     /// <summary>Reads the user name the host keeps as the reference of a service.</summary>

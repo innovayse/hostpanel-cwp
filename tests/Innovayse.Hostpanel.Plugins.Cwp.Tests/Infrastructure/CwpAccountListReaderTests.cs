@@ -20,6 +20,32 @@ public sealed class CwpAccountListReaderTests
         accounts[1].Domain.Should().Be("globex.example.com");
     }
 
+    /// <summary>The server address is read when it is an IP address, trimmed, and left unknown otherwise.</summary>
+    [Fact]
+    public void Read_ServerAddresses_AreKeptOnlyWhenTheyAreIpAddresses()
+    {
+        var accounts = CwpAccountListReader.Read(PanelBodies.AccountListWithAddresses)!;
+
+        accounts.Select(account => account.IpAddress).Should().Equal("203.0.113.10", "2001:db8::5", null, null, null);
+    }
+
+    /// <summary>A bare number, a short form, a word and a value that is not text are not server addresses.</summary>
+    /// <param name="value">The JSON of the <c>ip_address</c> member.</param>
+    [Theory]
+    [InlineData("\"10\"")]
+    [InlineData("\"1.2\"")]
+    [InlineData("\"1.2.3\"")]
+    [InlineData("\"999.1.1.1\"")]
+    [InlineData("\"localhost\"")]
+    [InlineData("12")]
+    [InlineData("null")]
+    public void Read_ServerAddressIsNotAnIpAddress_IsUnknown(string value)
+    {
+        var body = "{\"status\":\"OK\",\"msj\":[{\"username\":\"acme\",\"ip_address\":" + value + "}]}";
+
+        CwpAccountListReader.Read(body)!.Single().IpAddress.Should().BeNull();
+    }
+
     /// <summary>A panel with no accounts answers an empty list, which is not a refusal.</summary>
     [Fact]
     public void Read_EmptyList_IsEmptyNotNull()

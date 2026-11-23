@@ -111,4 +111,19 @@ public interface ICwpApi
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
     /// <exception cref="InvalidOperationException">The answer was empty, was not the panel's API or held no list.</exception>
     Task<IReadOnlyList<CwpAccountDetail>?> ListAccountsAsync(CwpConnection connection, CancellationToken ct);
+
+    /// <summary>
+    /// Asks the panel for the account list filtered to one user name and picks that account, with the server address the
+    /// list carries and the account detail does not. Read only.
+    /// </summary>
+    /// <param name="connection">Where and how to reach the panel.</param>
+    /// <param name="username">The user name of the account.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// The account when the list holds it, "not found" when the list answers successfully without it, and
+    /// <see langword="null"/> when the panel refused the call.
+    /// </returns>
+    /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
+    /// <exception cref="InvalidOperationException">The answer was empty, was not the panel's API or held no list.</exception>
+    Task<CwpAccountLookup?> ReadAccountAsync(CwpConnection connection, string username, CancellationToken ct);
 }

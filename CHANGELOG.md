@@ -6,6 +6,17 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0]
+
+### Added
+
+- Account read (`provisioningPanelAccount`): one account of a server, read from the `list` action of `/v1/account` filtered to its user name. An account the list does not hold is answered as not found, and a list the panel refuses as a refusal with the reason `Other`.
+- The server address an account is bound to (`ip_address` of the account list) is now reported for an account, in the account read and in the account listing. A blank value, or text that is not an IP address, is left unknown.
+
+### Changed
+
+- The plugin is built against `Hostpanel.Sdk` 3.15.0.
+
 ## [1.2.0]
 
 ### Added

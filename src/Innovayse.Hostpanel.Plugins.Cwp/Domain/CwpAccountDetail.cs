@@ -11,6 +11,12 @@ namespace Innovayse.Hostpanel.Plugins.Cwp.Domain;
 /// </param>
 public sealed record CwpAccountDetail(string User, string Domain, bool Suspended, string? Package)
 {
+    /// <summary>
+    /// Gets the server address the account is bound to, or <see langword="null"/> when the panel sent none or sent text that
+    /// is not an IP address. Only the account list carries it.
+    /// </summary>
+    public string? IpAddress { get; init; }
+
     /// <summary>Gets the primary domain as the host expects it: <see langword="null"/> when the panel sent none.</summary>
     public string? ReportedDomain => string.IsNullOrEmpty(Domain) ? null : Domain;
 }
