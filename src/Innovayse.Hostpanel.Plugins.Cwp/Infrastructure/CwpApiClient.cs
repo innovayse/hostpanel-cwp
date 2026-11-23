@@ -114,12 +114,16 @@ internal sealed class CwpApiClient : ICwpApi
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// The account update route, not the package change route: the panel documents the latter as taking a package id and
+    /// answering an error for a name, while an update takes the name the host holds and needs no other field.
+    /// </remarks>
     public Task<CwpReplyKind> ChangePackageAsync(CwpConnection connection, string username, string package, CancellationToken ct)
     {
         return SendAsync(
             connection,
-            CwpEndpoints.ChangePackage,
-            new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.Update, User = username, NewPackage = package },
+            CwpEndpoints.Account,
+            new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.Update, User = username, Package = package },
             ct);
     }
 

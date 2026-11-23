@@ -70,7 +70,7 @@ public sealed class CwpProvisioningContractTests
     public async Task ChangePackage_IsIdempotent()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.ChangePackage, StubReply.Json(PanelBodies.Ok), StubReply.Json(PanelBodies.Refused));
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Ok), StubReply.Json(PanelBodies.Refused));
         harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.PremiumAccount));
 
         await ProvisioningContract.AssertChangePackageIsIdempotentAsync(
@@ -102,7 +102,6 @@ public sealed class CwpProvisioningContractTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.ChangePackage, StubReply.Json(PanelBodies.Refused));
         harness.Panel.Script(CwpEndpoints.UserSession, StubReply.Json(PanelBodies.Refused));
         harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.NoAccount));
 

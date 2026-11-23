@@ -35,7 +35,7 @@ public sealed class CwpRefusalSettlingTests
     public async Task ChangePackage_RefusedButAlreadyOnThePackage_ReturnsAlreadyApplied()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.ChangePackage, StubReply.Json(PanelBodies.Refused));
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
         harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.PremiumAccount));
 
         var result = await harness.Plugin.ChangePackageAsync(
@@ -53,7 +53,7 @@ public sealed class CwpRefusalSettlingTests
     public async Task ChangePackage_RefusedForAnotherPackage_ReturnsRefused(string detail)
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.ChangePackage, StubReply.Json(PanelBodies.Refused));
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
         harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(detail));
 
         var result = await harness.Plugin.ChangePackageAsync(
@@ -74,7 +74,6 @@ public sealed class CwpRefusalSettlingTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.ChangePackage, StubReply.Json(PanelBodies.Refused));
         harness.Panel.Script(CwpEndpoints.ChangePassword, StubReply.Json(PanelBodies.Refused));
         harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Html(PanelBodies.ErrorPage));
 
@@ -131,7 +130,6 @@ public sealed class CwpRefusalSettlingTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Error(HttpStatusCode.InternalServerError));
-        harness.Panel.Script(CwpEndpoints.ChangePackage, StubReply.Error(HttpStatusCode.InternalServerError));
         harness.Panel.Script(CwpEndpoints.ChangePassword, StubReply.Error(HttpStatusCode.InternalServerError));
 
         var act = Run(harness, operation);

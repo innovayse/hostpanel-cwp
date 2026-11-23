@@ -379,22 +379,26 @@ public sealed class CwpAccountOperationTests
         harness.Panel.Requests.Should().BeEmpty();
     }
 
-    /// <summary>A package change sends the new package and the placeholder address to the package route.</summary>
+    /// <summary>A package change sends the new package name to the account update route.</summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
     public async Task ChangePackage_PanelAccepts_SendsThePackage()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.ChangePackage, StubReply.Json(PanelBodies.Ok));
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Ok));
 
         var result = await harness.Plugin.ChangePackageAsync(
             new PanelChangePackageContext(CwpSamples.Server(), CwpSamples.Service(), new PanelPackage("premium")), CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
-        var form = harness.Panel.Requests.Should().ContainSingle().Which.Form;
+        var request = harness.Panel.Requests.Should().ContainSingle().Which;
+        request.Path.Should().Be(CwpEndpoints.Account);
+        request.Path.Should().NotBe("/v1/changepack");
+        var form = request.Form;
         form["action"].Should().Be("udp");
         form["user"].Should().Be(CwpSamples.Username);
-        form["newpackage"].Should().Be("premium");
+        form["package"].Should().Be("premium");
+        form.Should().NotContainKey("newpackage");
         form.Should().NotContainKey("email");
     }
 
@@ -404,7 +408,7 @@ public sealed class CwpAccountOperationTests
     public async Task ChangePackage_RefusedAndNoAccount_ReturnsNotFound()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.ChangePackage, StubReply.Json(PanelBodies.Refused));
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
         harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.NoAccount));
 
         var result = await harness.Plugin.ChangePackageAsync(
@@ -419,7 +423,7 @@ public sealed class CwpAccountOperationTests
     public async Task ChangePackage_RefusedForAnExistingAccount_ReturnsRefused()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.ChangePackage, StubReply.Json(PanelBodies.Refused));
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
         harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.ActiveAccount));
 
         var result = await harness.Plugin.ChangePackageAsync(

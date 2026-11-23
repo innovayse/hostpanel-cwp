@@ -14,7 +14,7 @@ The plugin implements `IProvisioningPanelPlugin`, `IProvisioningPanelLoginPlugin
 | Create | Adds the account on `/v1/account` with the client's own email address and the server's IP address. A create without either is refused with the reason `Other` before the panel is called. The process and open file limits come from the settings below. The user name is the reference. A panel that refuses a repeat is asked about the account, and an account that is already there is answered as already applied with its domain. |
 | Suspend, unsuspend | Act on `/v1/account`. A refusal is settled by reading the account: one already in the wanted state is a success. |
 | Terminate | Deletes the account, sending only the user name. An account that is already gone is answered as already applied, never as not found. |
-| Change package, change password | Call `/v1/changepack` and `/v1/changepass`. An account the panel does not hold is answered as not found. A refused package change is read against the package the panel reports for the account (the `package` member of `/v1/accountdetail`): an account already on the package is answered as already applied. That member name is the one the create call uses and has not been confirmed against a live server. When the panel sends no package, the refusal stands as a refusal with the reason `Other`. |
+| Change package, change password | Change package calls `/v1/account` with `action=udp` and `package=<name>`, and change password calls `/v1/changepass`. An account the panel does not hold is answered as not found. A refused package change is read against the package the panel reports for the account (the `package` member of `/v1/accountdetail`): an account already on the package is answered as already applied. That member name is the one the create call uses and has not been confirmed against a live server. When the panel sends no package, the refusal stands as a refusal with the reason `Other`. |
 | Single sign on | Asks `/v1/user_session` and hands over the address only when the entry is exactly the asked account and the address is `https`, has no user information and is on the server's own host name or address. |
 | Test connection | Lists the hosting packages on `/v1/packages`. Connected, authentication failed (the panel refused the call), not configured (no key saved) or unreachable (no answer, or an answer that is not the panel's API). The panel has no version call, so a connected test reports no version; it reports the number of accounts from the account list. The panel refuses a wrong key and an address that is not allowed for the key in the same way, and the plugin does not read the panel's sentence to tell them apart, so both are reported as authentication failed. The server id is logged when the panel refuses. |
 | Usage | Reads `account_info` of `/v1/accountdetail`: disk and bandwidth used and the limits, which the panel reports in megabytes, and the mailboxes and databases used and their limits (`email_accounts`, `email_accounts_used`, `db_max` and `db_used`). A limit of zero or a word such as unlimited is reported as no limit. The panel documents no inode or domain figure for an account, so those stay unknown. An account the panel does not hold is answered as not found. |
@@ -84,7 +84,7 @@ Layout:
 src/Innovayse.Hostpanel.Plugins.Cwp/         the plugin project: Domain, Application, Infrastructure
 tests/Innovayse.Hostpanel.Plugins.Cwp.Tests/ tests that mirror the layers, plus the SDK contract checks and the architecture test
 plugin.json                                  manifest version 2
-assets/icon.svg                              the plugin icon named by "icon" in plugin.json (plain SVG, no script or external reference)
+assets/icon.png                              the plugin icon named by "icon" in plugin.json (the official PNG mark, at most 256 KiB)
 screenshots/                                 the cover and the screenshots the marketplace shows (WebP, at most 2 MiB each), shipped in the package
 design/                                      the editable SVG sources of the images (not packaged)
 scripts/package.sh                           stages the folder that is signed and zipped
@@ -98,7 +98,7 @@ Dependencies point inward only: Infrastructure uses Application and Domain, Appl
 
 1. Bump `version` in `plugin.json` and `Version` in `src/Innovayse.Hostpanel.Plugins.Cwp/Innovayse.Hostpanel.Plugins.Cwp.csproj` (a test fails when they differ) and add a `CHANGELOG.md` section headed `## [X.Y.Z]` with at least 10 characters of notes: the file ships inside the package and the release stops without it.
 2. Merge, then push a tag `v<version>` that equals the manifest version.
-3. `release.yml` builds and tests without any secret, then a second job in the protected `release` environment signs the staged folder (the plugin assembly, `plugin.json`, `CHANGELOG.md`, `assets/icon.svg`, `screenshots/` and `LICENSE` only) and attaches the signed zip and its checksum to a GitHub release. A third job uploads that signed zip to the plugin marketplace.
+3. `release.yml` builds and tests without any secret, then a second job in the protected `release` environment signs the staged folder (the plugin assembly, `plugin.json`, `CHANGELOG.md`, `assets/icon.png`, `screenshots/` and `LICENSE` only) and attaches the signed zip and its checksum to a GitHub release. A third job uploads that signed zip to the plugin marketplace.
 
 The signing tool is checked out from the public Hostpanel repository at the commit held in the repository variable `HOSTPANEL_SIGNER_REF`, so the format a package is signed in is the code the host verifies it with.
 
@@ -107,6 +107,10 @@ One-time repository setup, by name only:
 * An environment named `release`, restricted to the `v*` tags, with a required reviewer.
 * The environment secrets `PLUGIN_SIGNING_KEY` and `PLUGIN_SIGNING_KEY_ID`, and the repository variable `HOSTPANEL_SIGNER_REF`.
 * The environment secret `HOSTPANEL_PLUGINS_API_KEY` and the variable `HOSTPANEL_PLUGINS_API_URL`, an `innovayse.com` https origin. The plugin id `cwp` must be reserved under the official publisher first.
+
+## Brand assets
+
+The CWP logo in `assets/icon.png` and on the marketplace cover is the official mark published by Control Web Panel, the site icon at https://control-webpanel.com/wp-content/uploads/2019/03/cropped-favicon.png (from https://control-webpanel.com), unaltered. The vendor publishes no vector version of the mark, so the icon is the PNG as published. The Control Web Panel name and logo belong to their owner. They are used here only to identify the integration, and they do not mean Control Web Panel endorses this plugin. The plugin is released under the licence below, which does not cover the logo.
 
 ## Licence
 

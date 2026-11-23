@@ -9,7 +9,7 @@
   "category": "Hosting / Provisioning",
   "color": "#0369a1",
   "tags": ["hosting", "provisioning", "cwp", "control-panel"],
-  "icon": "assets/icon.svg",
+  "icon": "assets/icon.png",
   "entryPoint": "Innovayse.Hostpanel.Plugins.Cwp.Application.CwpProvisioningPlugin",
   "sdkVersion": "1.0",
   "license": "AGPL-3.0",
