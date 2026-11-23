@@ -1,3 +1,4 @@
+using System.Net;
 using Innovayse.Hostpanel.Plugins.Cwp.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Cwp.Infrastructure.Json;
 using Innovayse.Hostpanel.Plugins.Cwp.Tests.Fixtures;
@@ -42,5 +43,65 @@ public sealed class CwpReplyReaderTests
         var act = () => CwpReplyReader.ReadKind(body);
 
         act.Should().Throw<InvalidOperationException>().Which.Message.Should().NotContain("Internal Server Error");
+    }
+
+    /// <summary>A 401 or a 403 is the panel refusing the key, whatever the body says.</summary>
+    /// <param name="status">The HTTP status.</param>
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public void TryReadAccessRefusal_UnauthorizedOrForbidden_IsRefused(HttpStatusCode status)
+    {
+        var refused = CwpReplyReader.TryReadAccessRefusal(status, PanelBodies.ErrorPage, CwpSamples.ApiKey, out var excerpt);
+
+        refused.Should().BeTrue();
+        excerpt.Should().BeEmpty();
+    }
+
+    /// <summary>An error reply about the key is the panel refusing it, even with HTTP 200, and its sentence is kept.</summary>
+    /// <param name="body">The body.</param>
+    [Theory]
+    [InlineData(PanelBodies.KeyRequired)]
+    [InlineData("""{"status":"Error","msj":"Invalid API KEY"}""")]
+    [InlineData("""{"status":"Error","msj":"IP not allowed"}""")]
+    [InlineData("""{"status":"Error","msj":"Missing api_key parameter"}""")]
+    public void TryReadAccessRefusal_ErrorReplyAboutTheKey_IsRefused(string body)
+    {
+        var refused = CwpReplyReader.TryReadAccessRefusal(HttpStatusCode.OK, body, CwpSamples.ApiKey, out var excerpt);
+
+        refused.Should().BeTrue();
+        excerpt.Should().NotBeEmpty();
+    }
+
+    /// <summary>A success, an ordinary refusal and a page that is not the panel's JSON are not a refusal of the key.</summary>
+    /// <param name="body">The body.</param>
+    [Theory]
+    [InlineData(PanelBodies.Ok)]
+    [InlineData(PanelBodies.Refused)]
+    [InlineData("""{"status":"OK","msj":"API key accepted"}""")]
+    [InlineData("""{"status":"Error","msj":"Access denied: the package quota of the reseller is used up"}""")]
+    [InlineData("""{"status":"Error","msj":"Access denied to this domain"}""")]
+    [InlineData(PanelBodies.ErrorPage)]
+    [InlineData("")]
+    public void TryReadAccessRefusal_OtherAnswers_AreNotRefused(string body)
+    {
+        var refused = CwpReplyReader.TryReadAccessRefusal(HttpStatusCode.OK, body, CwpSamples.ApiKey, out var excerpt);
+
+        refused.Should().BeFalse();
+        excerpt.Should().BeEmpty();
+    }
+
+    /// <summary>The kept sentence is one line of at most 120 characters and never holds the key.</summary>
+    [Fact]
+    public void TryReadAccessRefusal_LongSentenceWithTheKey_IsShortenedAndMasked()
+    {
+        var sentence = $"API key {CwpSamples.ApiKey} refused.\\nTry again. " + new string('x', 300);
+        var body = $$"""{"status":"Error","msj":"{{sentence}}"}""";
+
+        CwpReplyReader.TryReadAccessRefusal(HttpStatusCode.Forbidden, body, CwpSamples.ApiKey, out var excerpt);
+
+        excerpt.Length.Should().BeLessThanOrEqualTo(120);
+        excerpt.Should().NotContain(CwpSamples.ApiKey).And.NotContain("\n");
+        excerpt.Should().StartWith("API key [key] refused.");
     }
 }

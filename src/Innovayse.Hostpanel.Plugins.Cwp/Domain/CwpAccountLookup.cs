@@ -13,6 +13,9 @@ public sealed record CwpAccountLookup(CwpLookupOutcome Outcome, CwpAccountDetail
     /// <summary>Gets the answer for a successful reply that holds no such account.</summary>
     public static CwpAccountLookup NotFound { get; } = new(CwpLookupOutcome.NotFound, null);
 
+    /// <summary>Gets the answer for a reply in which the panel refused the API key.</summary>
+    public static CwpAccountLookup AccessDenied { get; } = new(CwpLookupOutcome.AccessDenied, null);
+
     /// <summary>Builds the answer for an account the panel reported.</summary>
     /// <param name="account">The account's details.</param>
     /// <returns>A found answer carrying the details.</returns>

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using Innovayse.Hostpanel.Plugins.Cwp.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Cwp.Infrastructure.Wire;
@@ -19,6 +20,52 @@ internal static class CwpReplyReader
 
     /// <summary>The fixed phrase for a body that is not the panel's JSON; the body itself is never repeated.</summary>
     private const string NotPanelApi = "The panel answered something that is not its API.";
+
+    /// <summary>The most characters of the panel's sentence that are kept for a log line.</summary>
+    private const int MaxExcerptLength = 120;
+
+    /// <summary>The most characters of the panel's sentence that are read for masking, so a huge body costs nothing.</summary>
+    private const int MaxScanLength = 1024;
+
+    /// <summary>
+    /// The panel's wording for a refused key, compared ignoring case. The phrases name the key or the address, so a sentence
+    /// about an action or an account, "access denied" for another reason included, stays an ordinary refusal.
+    /// </summary>
+    private static readonly string[] AccessMarkers =
+    [
+        "api key required", "invalid api key", "wrong api key", "missing api key", "api key is not valid", "api key not valid",
+        "api_key required", "invalid api_key", "missing api_key", "ip not allowed", "ip is not allowed",
+    ];
+
+    /// <summary>Tells whether an HTTP status is the panel refusing the caller: unauthorized or forbidden.</summary>
+    /// <param name="status">The HTTP status of the answer.</param>
+    /// <returns><see langword="true"/> for 401 and 403.</returns>
+    public static bool IsAccessStatus(HttpStatusCode status)
+    {
+        return status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
+    }
+
+    /// <summary>
+    /// Tells whether an answer is the panel refusing the API key, which it does with HTTP 401 or 403, or with its error
+    /// status and a sentence about the key.
+    /// </summary>
+    /// <param name="status">The HTTP status of the answer.</param>
+    /// <param name="raw">The response body.</param>
+    /// <param name="apiKey">The API key that was sent; it is masked if the panel's sentence repeats it.</param>
+    /// <param name="excerpt">
+    /// The panel's sentence for a log line when the answer is a refusal of the key: short, on one line and without the key,
+    /// empty when the panel sent none. Empty otherwise.
+    /// </param>
+    /// <returns><see langword="true"/> when the panel refused the key.</returns>
+    public static bool TryReadAccessRefusal(HttpStatusCode status, string raw, string apiKey, out string excerpt)
+    {
+        var message = ReadErrorMessage(raw);
+        var refused = IsAccessStatus(status)
+            || (message is not null && AccessMarkers.Any(marker => message.Contains(marker, StringComparison.OrdinalIgnoreCase)));
+
+        excerpt = refused ? Excerpt(message ?? string.Empty, apiKey) : string.Empty;
+        return refused;
+    }
 
     /// <summary>Tells whether a status is the one that means success, ignoring case.</summary>
     /// <param name="status">The status of a reply.</param>
@@ -49,6 +96,42 @@ internal static class CwpReplyReader
         }
 
         return IsOk(status.GetString()) ? CwpReplyKind.Accepted : CwpReplyKind.Refused;
+    }
+
+    /// <summary>Reads the sentence of an error reply: a status other than success next to a text in <c>msj</c>.</summary>
+    /// <param name="raw">The response body.</param>
+    /// <returns>The sentence, or <see langword="null"/> when the body is not an error reply with one.</returns>
+    private static string? ReadErrorMessage(string raw)
+    {
+        using var document = Parse(raw);
+        if (document is null || document.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var root = document.RootElement;
+        if (!root.TryGetProperty(CwpWireFields.Status, out var status)
+            || status.ValueKind != JsonValueKind.String
+            || IsOk(status.GetString())
+            || !root.TryGetProperty(CwpWireFields.Message, out var message)
+            || message.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        return message.GetString();
+    }
+
+    /// <summary>Shortens the panel's sentence for a log line: the key masked in every form, control characters turned to spaces, and a length cap.</summary>
+    /// <param name="message">The panel's sentence.</param>
+    /// <param name="apiKey">The API key that was sent.</param>
+    /// <returns>The excerpt.</returns>
+    private static string Excerpt(string message, string apiKey)
+    {
+        var scanned = message.Length <= MaxScanLength ? message : message[..MaxScanLength];
+        var masked = CwpSecretMask.Apply(scanned, apiKey);
+        var line = new string(masked.Select(character => char.IsControl(character) ? ' ' : character).ToArray()).Trim();
+        return line.Length <= MaxExcerptLength ? line : line[..MaxExcerptLength];
     }
 
     /// <summary>Parses a body, answering nothing for text that is not JSON.</summary>

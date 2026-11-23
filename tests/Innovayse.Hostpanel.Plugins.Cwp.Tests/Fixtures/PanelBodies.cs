@@ -6,6 +6,9 @@ public static class PanelBodies
     /// <summary>The panel's sentence on a refusal. It names the key on purpose: it must never reach a result or a log.</summary>
     public const string RefusalSentence = "Unauthorized action for key test-api-key-0001";
 
+    /// <summary>The panel's answer to a request without an accepted key.</summary>
+    public const string KeyRequired = """{"status":"Error","msj":"API key required"}""";
+
     /// <summary>A success.</summary>
     public const string Ok = """{"status":"OK","msj":"Done."}""";
 

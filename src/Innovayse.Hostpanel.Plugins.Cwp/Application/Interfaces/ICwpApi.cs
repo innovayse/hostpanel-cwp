@@ -14,7 +14,7 @@ public interface ICwpApi
     /// <param name="connection">Where and how to reach the panel.</param>
     /// <param name="account">The account to create.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Whether the panel accepted or refused.</returns>
+    /// <returns>Whether the panel accepted, refused, or refused the API key itself.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
     /// <exception cref="InvalidOperationException">The answer was empty or was not the panel's API.</exception>
     Task<CwpReplyKind> CreateAccountAsync(CwpConnection connection, CwpNewAccount account, CancellationToken ct);
@@ -23,7 +23,7 @@ public interface ICwpApi
     /// <param name="connection">Where and how to reach the panel.</param>
     /// <param name="username">The user name of the account.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Whether the panel accepted or refused.</returns>
+    /// <returns>Whether the panel accepted, refused, or refused the API key itself.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
     /// <exception cref="InvalidOperationException">The answer was empty or was not the panel's API.</exception>
     Task<CwpReplyKind> SuspendAccountAsync(CwpConnection connection, string username, CancellationToken ct);
@@ -32,7 +32,7 @@ public interface ICwpApi
     /// <param name="connection">Where and how to reach the panel.</param>
     /// <param name="username">The user name of the account.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Whether the panel accepted or refused.</returns>
+    /// <returns>Whether the panel accepted, refused, or refused the API key itself.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
     /// <exception cref="InvalidOperationException">The answer was empty or was not the panel's API.</exception>
     Task<CwpReplyKind> UnsuspendAccountAsync(CwpConnection connection, string username, CancellationToken ct);
@@ -41,7 +41,7 @@ public interface ICwpApi
     /// <param name="connection">Where and how to reach the panel.</param>
     /// <param name="username">The user name of the account.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Whether the panel accepted or refused.</returns>
+    /// <returns>Whether the panel accepted, refused, or refused the API key itself.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
     /// <exception cref="InvalidOperationException">The answer was empty or was not the panel's API.</exception>
     Task<CwpReplyKind> TerminateAccountAsync(CwpConnection connection, string username, CancellationToken ct);
@@ -51,7 +51,7 @@ public interface ICwpApi
     /// <param name="username">The user name of the account.</param>
     /// <param name="newPassword">The new password. Secret.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Whether the panel accepted or refused.</returns>
+    /// <returns>Whether the panel accepted, refused, or refused the API key itself.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
     /// <exception cref="InvalidOperationException">The answer was empty or was not the panel's API.</exception>
     Task<CwpReplyKind> ChangePasswordAsync(CwpConnection connection, string username, string newPassword, CancellationToken ct);
@@ -61,7 +61,7 @@ public interface ICwpApi
     /// <param name="username">The user name of the account.</param>
     /// <param name="package">The new package name.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Whether the panel accepted or refused.</returns>
+    /// <returns>Whether the panel accepted, refused, or refused the API key itself.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
     /// <exception cref="InvalidOperationException">The answer was empty or was not the panel's API.</exception>
     Task<CwpReplyKind> ChangePackageAsync(CwpConnection connection, string username, string package, CancellationToken ct);
@@ -71,8 +71,8 @@ public interface ICwpApi
     /// <param name="username">The user name of the account.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// The account when the panel reports it, "not found" when the panel answers successfully without it, and "unknown"
-    /// for any answer that cannot be relied on.
+    /// The account when the panel reports it, "not found" when the panel answers successfully without it, "access denied" when
+    /// the panel refuses the API key, and "unknown" for any answer that cannot be relied on.
     /// </returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
     Task<CwpAccountLookup> FindAccountAsync(CwpConnection connection, string username, CancellationToken ct);
@@ -81,9 +81,9 @@ public interface ICwpApi
     /// <param name="connection">Where and how to reach the panel.</param>
     /// <param name="username">The user name of the account.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The address, or <see langword="null"/> when the panel issued no session for exactly this account.</returns>
+    /// <returns>The address, nothing when the panel issued no session for exactly this account, or a refusal of the API key.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
-    Task<string?> CreateSessionUrlAsync(CwpConnection connection, string username, CancellationToken ct);
+    Task<CwpAnswer<string>> CreateSessionUrlAsync(CwpConnection connection, string username, CancellationToken ct);
 
     /// <summary>
     /// Lists the hosting packages of the server. The panel has no version call, so this read only call is also the check
@@ -91,26 +91,26 @@ public interface ICwpApi
     /// </summary>
     /// <param name="connection">Where and how to reach the panel.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The packages, or <see langword="null"/> when the panel refused the call, which is also how it answers a key it does not accept.</returns>
+    /// <returns>The packages, nothing when the panel refused the call, or a refusal of the API key.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
     /// <exception cref="InvalidOperationException">The answer was empty, was not the panel's API or held no list.</exception>
-    Task<IReadOnlyList<CwpPackage>?> ListPackagesAsync(CwpConnection connection, CancellationToken ct);
+    Task<CwpAnswer<IReadOnlyList<CwpPackage>>> ListPackagesAsync(CwpConnection connection, CancellationToken ct);
 
     /// <summary>Asks the panel for the quota and usage figures of an account. Read only.</summary>
     /// <param name="connection">Where and how to reach the panel.</param>
     /// <param name="username">The user name of the account.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The figures, or <see langword="null"/> when the answer holds none: a refusal, a missing account or a reply without them.</returns>
+    /// <returns>The figures, nothing when the answer holds none (a refusal, a missing account or a reply without them), or a refusal of the API key.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
-    Task<CwpUsage?> ReadUsageAsync(CwpConnection connection, string username, CancellationToken ct);
+    Task<CwpAnswer<CwpUsage>> ReadUsageAsync(CwpConnection connection, string username, CancellationToken ct);
 
     /// <summary>Asks the panel for every account the key can see. Read only.</summary>
     /// <param name="connection">Where and how to reach the panel.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The accounts, or <see langword="null"/> when the panel refused the call.</returns>
+    /// <returns>The accounts, nothing when the panel refused the call, or a refusal of the API key.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
     /// <exception cref="InvalidOperationException">The answer was empty, was not the panel's API or held no list.</exception>
-    Task<IReadOnlyList<CwpAccountDetail>?> ListAccountsAsync(CwpConnection connection, CancellationToken ct);
+    Task<CwpAnswer<IReadOnlyList<CwpAccountDetail>>> ListAccountsAsync(CwpConnection connection, CancellationToken ct);
 
     /// <summary>
     /// Asks the panel for the account list filtered to one user name and picks that account, with the server address the
@@ -120,10 +120,10 @@ public interface ICwpApi
     /// <param name="username">The user name of the account.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// The account when the list holds it, "not found" when the list answers successfully without it, and
-    /// <see langword="null"/> when the panel refused the call.
+    /// The account when the list holds it, "not found" when the list answers successfully without it, nothing when the
+    /// panel refused the call, or a refusal of the API key.
     /// </returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
     /// <exception cref="InvalidOperationException">The answer was empty, was not the panel's API or held no list.</exception>
-    Task<CwpAccountLookup?> ReadAccountAsync(CwpConnection connection, string username, CancellationToken ct);
+    Task<CwpAnswer<CwpAccountLookup>> ReadAccountAsync(CwpConnection connection, string username, CancellationToken ct);
 }

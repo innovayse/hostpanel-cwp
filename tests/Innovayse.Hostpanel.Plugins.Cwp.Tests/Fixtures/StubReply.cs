@@ -33,6 +33,14 @@ public sealed record StubReply(HttpStatusCode Status, string Body, string MediaT
         return new StubReply(status, string.Empty, "text/plain", false);
     }
 
+    /// <summary>Builds an answer with the status 403 and a JSON body, as the panel answers a key it does not accept.</summary>
+    /// <param name="body">The JSON body.</param>
+    /// <returns>The reply.</returns>
+    public static StubReply Forbidden(string body)
+    {
+        return new StubReply(HttpStatusCode.Forbidden, body, "application/json", false);
+    }
+
     /// <summary>Builds the failure of a server that cannot be reached.</summary>
     /// <returns>The reply.</returns>
     public static StubReply Down()
