@@ -326,8 +326,9 @@ class WebsiteHelperTests(HelperTestCase):
         self.ensure(link="0")
         pool_before, vhost_before = self.pool_text(), self.vhost()
         self.touch("fail-fpm")
-        self.assertEqual(self.ensure().code, EXIT_FAILED)
+        self.assertEqual(self.ensure(hostname="www.example.com", docroot="releases/live").code, EXIT_FAILED)
         self.assertEqual((self.pool_text(), self.vhost()), (pool_before, vhost_before))
+        self.assertFalse(os.path.exists(os.path.join(self.vhosts, "www.example.com.conf")))
 
     def test_remove_takes_back_only_what_ensure_made(self):
         self.ensure()
