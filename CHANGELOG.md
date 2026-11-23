@@ -10,6 +10,7 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Changed
 
+- The minimum host version is now `0.10.0`, the first host that knows the capability `provisioningPanelAccount` and the plugin SSH key agent profile. A host older than that refuses the package at install instead of loading a plugin it only half supports.
 - The SSH key agent helpers follow the same contract as the agent's generic Linux profile. `php-versions` prints one line per version, `N.N`, a tab and the absolute path of that version's CLI binary (`/opt/alt/php<NN>/usr/bin/php`), and a version is offered only when both its php-fpm binary and its CLI binary are installed. The `ensure-website` answer carries `php_cli`, the CLI path of the chosen version, whenever a PHP version was asked for.
 - With `link_root`, `ensure-website` creates every directory of the document root except the last one and never creates a directory at the link point or under it, also when the link point is a symlink that points nowhere yet. A directory or a file that already exists at the link point is a conflict (exit code 4) and is left untouched, before anything else is changed.
 
