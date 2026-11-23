@@ -73,7 +73,7 @@ Operators and the host change in these ways when a server moves from the provide
 The helpers follow the same contract as the agent's own generic Linux profile, through CWP's own means: its alt-php trees under `/opt/alt` and its Apache vhost layout.
 
 * **`php-versions`** prints one line per PHP version, `N.N`, a tab and the absolute path of that version's CLI binary (for example `8.3`, a tab, `/opt/alt/php83/usr/bin/php`), sorted by version. A version is offered when its php-fpm binary (`/opt/alt/php-fpm83/usr/sbin/php-fpm`) and its CLI binary (`/opt/alt/php83/usr/bin/php`) are both installed. The agent reports the paths as the `php_cli` map of its ping.
-* **`ensure-website`** answers `{"changed": ..., "php_cli": "/abs/path/to/php"}` when a PHP version was asked for, with the CLI path of that version, and `{"changed": ...}` without one.
+* **`ensure-website`** answers `{"changed": true, "php_cli": "/abs/path/to/php"}` when a PHP version was asked for, with the CLI path of that version, and `{"changed": true}` without one.
 * **`link_root`.** When it is set, every directory of the document root is created except the last one, which is the link point. The helper never creates a directory at the link point or under it: the deployer makes it as a symlink. A directory or a file that already exists at the link point is a conflict (exit code 4, `website_conflict`) and is never changed or removed. An existing symlink there is accepted.
 
 The CLI path `/opt/alt/php<NN>/usr/bin/php` follows the alt-php layout of the PHP selector. The CWP documentation names the per-version configuration under `/opt/alt/php<NN>/usr/php` but not the binary itself, so check it on a server before relying on it.
