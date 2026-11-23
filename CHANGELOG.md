@@ -6,6 +6,13 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.1]
+
+### Fixed
+
+- A panel that refuses the API key, with HTTP 401 or 403 or with an error reply such as "API key required" or "missing api_key", is now told apart from an account state the plugin cannot establish. Every operation and read, the account listing and the account read included, answers the refusal with the reason `AccessDenied` instead of failing with a generic error. It stops at the first call: the panel is not asked about the account again. The connection test and the package listing report the same cause.
+- The log line for a refused key carries the panel's short message, cut to 120 characters, so an operator can see why the key was refused, once per refusal. The key is masked in it as written, trimmed, URL encoded and as any run of 8 or more of its characters. Any other panel sentence is still never logged.
+
 ## [1.3.0]
 
 ### Added

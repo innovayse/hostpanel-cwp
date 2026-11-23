@@ -23,8 +23,9 @@ namespace Innovayse.Hostpanel.Plugins.Cwp.Application;
 /// <remarks>
 /// A refusal is not always a failure. A retry after a lost answer meets the account the first attempt already made, and a
 /// suspend, unsuspend or terminate can find the account already in the wanted state. After a refusal the plugin asks the
-/// panel about the account and answers from what it finds. The panel's own sentence is never returned or logged, and a
-/// secret never reaches a result or a log line.
+/// panel about the account and answers from what it finds. The panel's own sentence is never returned, and it is logged only for a
+/// refused API key, shortened and with the key masked. A refused key is answered with the reason
+/// <see cref="PanelRefusalReason.AccessDenied"/> without reading the account, and a secret never reaches a result or a log line.
 /// </remarks>
 public sealed class CwpProvisioningPlugin :
     ProvisioningProviderBase,
@@ -108,6 +109,12 @@ public sealed class CwpProvisioningPlugin :
             return PanelCreateResult.Created(context.Username, connection.UserPanelUrl);
         }
 
+        // A refused key stands: the panel would refuse the read of the account just the same.
+        if (reply == CwpReplyKind.AccessDenied)
+        {
+            return PanelCreateResult.Refused(PanelRefusalReason.AccessDenied);
+        }
+
         // The panel refuses a repeat of a create it already did, so a refusal is read against what the panel holds.
         var lookup = await _api.FindAccountAsync(connection, context.Username, ct);
         switch (lookup.Outcome)
@@ -124,6 +131,8 @@ public sealed class CwpProvisioningPlugin :
             case CwpLookupOutcome.NotFound:
                 _logger.LogWarning("CWP create was refused for service {ServiceId}.", context.Service.ServiceId);
                 return PanelCreateResult.Refused(PanelRefusalReason.Other);
+            case CwpLookupOutcome.AccessDenied:
+                return PanelCreateResult.Refused(PanelRefusalReason.AccessDenied);
             default:
                 throw new InvalidOperationException(UnknownState);
         }
@@ -151,13 +160,15 @@ public sealed class CwpProvisioningPlugin :
             return PanelActionResult.Done();
         }
 
-        var lookup = await _api.FindAccountAsync(connection, username, ct);
-        return AfterRefusal(
+        return await AfterRefusalAsync(
             CwpOperation.Suspend,
             context.Service,
-            lookup,
+            reply,
+            connection,
+            username,
             PanelActionResult.NotFound(),
-            account => account.Suspended ? PanelActionResult.AlreadyDone() : null);
+            account => account.Suspended ? PanelActionResult.AlreadyDone() : null,
+            ct);
     }
 
     /// <inheritdoc/>
@@ -182,13 +193,15 @@ public sealed class CwpProvisioningPlugin :
             return PanelActionResult.Done();
         }
 
-        var lookup = await _api.FindAccountAsync(connection, username, ct);
-        return AfterRefusal(
+        return await AfterRefusalAsync(
             CwpOperation.Unsuspend,
             context.Service,
-            lookup,
+            reply,
+            connection,
+            username,
             PanelActionResult.NotFound(),
-            account => account.Suspended ? null : PanelActionResult.AlreadyDone());
+            account => account.Suspended ? null : PanelActionResult.AlreadyDone(),
+            ct);
     }
 
     /// <inheritdoc/>
@@ -214,8 +227,7 @@ public sealed class CwpProvisioningPlugin :
             return PanelActionResult.Done();
         }
 
-        var lookup = await _api.FindAccountAsync(connection, username, ct);
-        return AfterRefusal(CwpOperation.Terminate, context.Service, lookup, PanelActionResult.AlreadyDone(), _ => null);
+        return await AfterRefusalAsync(CwpOperation.Terminate, context.Service, reply, connection, username, PanelActionResult.AlreadyDone(), _ => null, ct);
     }
 
     /// <inheritdoc/>
@@ -244,15 +256,17 @@ public sealed class CwpProvisioningPlugin :
             return PanelActionResult.Done();
         }
 
-        var lookup = await _api.FindAccountAsync(connection, username, ct);
-        return AfterRefusal(
+        return await AfterRefusalAsync(
             CwpOperation.ChangePackage,
             context.Service,
-            lookup,
+            reply,
+            connection,
+            username,
             PanelActionResult.NotFound(),
             account => string.Equals(account.Package, context.Package.Name, StringComparison.OrdinalIgnoreCase)
                 ? PanelActionResult.AlreadyDone()
-                : null);
+                : null,
+            ct);
     }
 
     /// <inheritdoc/>
@@ -277,8 +291,7 @@ public sealed class CwpProvisioningPlugin :
             return PanelActionResult.Done();
         }
 
-        var lookup = await _api.FindAccountAsync(connection, username, ct);
-        return AfterRefusal(CwpOperation.ChangePassword, context.Service, lookup, PanelActionResult.NotFound(), _ => null);
+        return await AfterRefusalAsync(CwpOperation.ChangePassword, context.Service, reply, connection, username, PanelActionResult.NotFound(), _ => null, ct);
     }
 
     /// <inheritdoc/>
@@ -297,8 +310,15 @@ public sealed class CwpProvisioningPlugin :
             return PanelSsoResult.Refused(PanelRefusalReason.Other);
         }
 
-        var url = await _api.CreateSessionUrlAsync(connection, username, ct);
-        if (url is not null)
+        var session = await _api.CreateSessionUrlAsync(connection, username, ct);
+
+        // A refused key stops here: the client already logged it, and the account read would be refused the same way.
+        if (session.AccessDenied)
+        {
+            return PanelSsoResult.Refused(PanelRefusalReason.AccessDenied);
+        }
+
+        if (session.Value is { } url)
         {
             // The address is the panel's answer, and a client is sent to it: it is handed over only on the server's own host.
             if (CwpAddress.IsOwnSessionUrl(url, context.Server.Hostname, context.Server.IpAddress))
@@ -318,6 +338,8 @@ public sealed class CwpProvisioningPlugin :
             case CwpLookupOutcome.Found:
                 _logger.LogWarning("CWP issued no sign-in link for service {ServiceId}.", context.Service.ServiceId);
                 return PanelSsoResult.Refused(PanelRefusalReason.Other);
+            case CwpLookupOutcome.AccessDenied:
+                return PanelSsoResult.Refused(PanelRefusalReason.AccessDenied);
             default:
                 throw new InvalidOperationException(UnknownState);
         }
@@ -342,8 +364,13 @@ public sealed class CwpProvisioningPlugin :
             return PanelUsageResult.Refused(PanelRefusalReason.Other);
         }
 
-        var usage = await _api.ReadUsageAsync(connection, username, ct);
-        if (usage is not null)
+        var answer = await _api.ReadUsageAsync(connection, username, ct);
+        if (answer.AccessDenied)
+        {
+            return PanelUsageResult.Refused(PanelRefusalReason.AccessDenied);
+        }
+
+        if (answer.Value is { } usage)
         {
             return PanelUsageResult.Read(new PanelUsage(
                 usage.DiskUsedBytes,
@@ -360,9 +387,12 @@ public sealed class CwpProvisioningPlugin :
         }
 
         var lookup = await _api.FindAccountAsync(connection, username, ct);
-        return lookup.Outcome == CwpLookupOutcome.NotFound
-            ? PanelUsageResult.NotFound()
-            : throw new InvalidOperationException(UnknownState);
+        return lookup.Outcome switch
+        {
+            CwpLookupOutcome.NotFound => PanelUsageResult.NotFound(),
+            CwpLookupOutcome.AccessDenied => PanelUsageResult.Refused(PanelRefusalReason.AccessDenied),
+            _ => throw new InvalidOperationException(UnknownState),
+        };
     }
 
     /// <inheritdoc/>
@@ -398,6 +428,8 @@ public sealed class CwpProvisioningPlugin :
                     connection.UserPanelUrl));
             case CwpLookupOutcome.NotFound:
                 return ValueResult<PanelLoginDetails, PanelRefusalReason>.NotFound();
+            case CwpLookupOutcome.AccessDenied:
+                return ValueResult<PanelLoginDetails, PanelRefusalReason>.Refused(PanelRefusalReason.AccessDenied);
             default:
                 throw new InvalidOperationException(UnknownState);
         }
@@ -418,12 +450,16 @@ public sealed class CwpProvisioningPlugin :
             return ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>.Refused(PanelRefusalReason.Other);
         }
 
-        var packages = await _api.ListPackagesAsync(connection, ct);
-        if (packages is null)
+        var answer = await _api.ListPackagesAsync(connection, ct);
+        if (answer.Value is not { } packages)
         {
-            // The panel refuses a key it does not accept in this way, which the connection test reports as a failed
-            // authentication, so the listing reports the same cause.
-            _logger.LogWarning("CWP refused the package list for server {ServerId}.", context.Server.ServerId);
+            // A refused key was already logged by the client. Any other refusal is logged here: the panel refuses a key it does
+            // not accept in this way too, so the listing reports the same cause, like the connection test.
+            if (!answer.AccessDenied)
+            {
+                _logger.LogWarning("CWP refused the package list for server {ServerId}.", context.Server.ServerId);
+            }
+
             return ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>.Refused(PanelRefusalReason.AccessDenied);
         }
 
@@ -462,14 +498,19 @@ public sealed class CwpProvisioningPlugin :
             // The panel has no version call, so a connected test reports no version. The count is the length of the account
             // list, left out when the panel refuses the list or answers it with something that is not a list: the key was
             // already accepted by the package call, so the list cannot turn the test into a failure.
-            if (packages is not null)
+            if (packages.Value is not null)
             {
                 return PanelConnectionTestResult.Connected(null, await CountAccountsAsync(connection, ct));
             }
 
             // The panel refuses a wrong key and an address that is not allowed for the key in the same way, so both are
             // reported as a failed authentication; the panel's sentence is not read to tell them apart.
-            _logger.LogWarning("CWP refused the connection test for server {ServerId}.", server.ServerId);
+            // A refused key was already logged with the server id by the client, so it is not logged twice.
+            if (!packages.AccessDenied)
+            {
+                _logger.LogWarning("CWP refused the connection test for server {ServerId}.", server.ServerId);
+            }
+
             return PanelConnectionTestResult.Failed(PanelConnectionOutcome.AuthenticationFailed);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -500,8 +541,13 @@ public sealed class CwpProvisioningPlugin :
             return PanelAccountListResult.Refused(PanelRefusalReason.Other);
         }
 
-        var accounts = await _api.ListAccountsAsync(connection, ct);
-        if (accounts is null)
+        var answer = await _api.ListAccountsAsync(connection, ct);
+        if (answer.AccessDenied)
+        {
+            return PanelAccountListResult.Refused(PanelRefusalReason.AccessDenied);
+        }
+
+        if (answer.Value is not { } accounts)
         {
             _logger.LogWarning("CWP refused the account list for server {ServerId}.", context.Server.ServerId);
             return PanelAccountListResult.Refused(PanelRefusalReason.Other);
@@ -520,7 +566,7 @@ public sealed class CwpProvisioningPlugin :
     /// <inheritdoc/>
     /// <remarks>
     /// The account comes from the account list filtered to its user name, because only the list carries the server address
-    /// the account is bound to. A list the panel refuses is a refusal, an account the list does not hold is not found.
+    /// the account is bound to. A list the panel refuses is a refusal, with the reason <see cref="PanelRefusalReason.AccessDenied"/> for a refused key, an account the list does not hold is not found.
     /// </remarks>
     public async Task<ValueResult<PanelAccount, PanelRefusalReason>> GetAccountAsync(
         PanelAccountContext context,
@@ -538,8 +584,13 @@ public sealed class CwpProvisioningPlugin :
             return ValueResult<PanelAccount, PanelRefusalReason>.Refused(PanelRefusalReason.Other);
         }
 
-        var lookup = await _api.ReadAccountAsync(connection, username, ct);
-        if (lookup is null)
+        var answer = await _api.ReadAccountAsync(connection, username, ct);
+        if (answer.AccessDenied)
+        {
+            return ValueResult<PanelAccount, PanelRefusalReason>.Refused(PanelRefusalReason.AccessDenied);
+        }
+
+        if (answer.Value is not { } lookup)
         {
             _logger.LogWarning("CWP refused the account read for service {ServiceId}.", context.Service.ServiceId);
             return ValueResult<PanelAccount, PanelRefusalReason>.Refused(PanelRefusalReason.Other);
@@ -559,7 +610,7 @@ public sealed class CwpProvisioningPlugin :
         try
         {
             var accounts = await _api.ListAccountsAsync(connection, ct);
-            return accounts?.Count;
+            return accounts.Value?.Count;
         }
         catch (InvalidOperationException)
         {
@@ -627,21 +678,37 @@ public sealed class CwpProvisioningPlugin :
         return string.IsNullOrWhiteSpace(service.ProvisioningRef) ? null : service.ProvisioningRef;
     }
 
-    /// <summary>Settles an action the panel refused by reading what the panel holds.</summary>
+    /// <summary>Settles an action the panel did not accept: a refused key stands, any other refusal is read against what the panel holds.</summary>
     /// <param name="operation">The operation, for the log line.</param>
     /// <param name="service">The service, for the log line.</param>
-    /// <param name="lookup">What the panel reported about the account after the refusal.</param>
+    /// <param name="reply">The panel's reply to the action, not an acceptance.</param>
+    /// <param name="connection">Where and how to reach the panel.</param>
+    /// <param name="username">The user name of the account.</param>
     /// <param name="whenAbsent">The answer when the panel holds no such account.</param>
     /// <param name="whenPresent">The answer when the account exists and is already as asked, or <see langword="null"/> when it is not.</param>
-    /// <returns>The answer, a refusal when the account exists and is not as asked.</returns>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// The answer: a refusal with the reason <see cref="PanelRefusalReason.AccessDenied"/> when the panel refused the key, a
+    /// refusal when the account exists and is not as asked.
+    /// </returns>
     /// <exception cref="InvalidOperationException">The panel's answers did not settle whether the account exists.</exception>
-    private PanelActionResult AfterRefusal(
+    private async Task<PanelActionResult> AfterRefusalAsync(
         CwpOperation operation,
         PanelService service,
-        CwpAccountLookup lookup,
+        CwpReplyKind reply,
+        CwpConnection connection,
+        string username,
         PanelActionResult whenAbsent,
-        Func<CwpAccountDetail, PanelActionResult?> whenPresent)
+        Func<CwpAccountDetail, PanelActionResult?> whenPresent,
+        CancellationToken ct)
     {
+        // A refused key leaves every read of the account refused too, so there is nothing to settle against.
+        if (reply == CwpReplyKind.AccessDenied)
+        {
+            return PanelActionResult.Refused(PanelRefusalReason.AccessDenied);
+        }
+
+        var lookup = await _api.FindAccountAsync(connection, username, ct);
         switch (lookup.Outcome)
         {
             case CwpLookupOutcome.NotFound:
@@ -656,6 +723,8 @@ public sealed class CwpProvisioningPlugin :
 
                 _logger.LogWarning("CWP {Operation} was refused for service {ServiceId}.", operation, service.ServiceId);
                 return PanelActionResult.Refused(PanelRefusalReason.Other);
+            case CwpLookupOutcome.AccessDenied:
+                return PanelActionResult.Refused(PanelRefusalReason.AccessDenied);
             default:
                 throw new InvalidOperationException(UnknownState);
         }

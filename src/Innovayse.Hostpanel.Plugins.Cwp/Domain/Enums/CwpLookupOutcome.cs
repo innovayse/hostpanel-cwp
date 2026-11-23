@@ -14,4 +14,7 @@ public enum CwpLookupOutcome
     /// caller may read this as "absent".
     /// </summary>
     Unknown = 3,
+
+    /// <summary>The panel refused the API key itself, so it said nothing about the account.</summary>
+    AccessDenied = 4,
 }

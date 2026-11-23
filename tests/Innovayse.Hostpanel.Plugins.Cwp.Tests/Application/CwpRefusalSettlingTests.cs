@@ -77,7 +77,7 @@ public sealed class CwpRefusalSettlingTests
         harness.Panel.Script(CwpEndpoints.ChangePassword, StubReply.Json(PanelBodies.Refused));
         harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Html(PanelBodies.ErrorPage));
 
-        var act = Run(harness, operation);
+        var act = () => CwpOperationRunner.Run(harness, operation);
 
         await act.Should().ThrowAsync<InvalidOperationException>();
     }
@@ -132,7 +132,7 @@ public sealed class CwpRefusalSettlingTests
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Error(HttpStatusCode.InternalServerError));
         harness.Panel.Script(CwpEndpoints.ChangePassword, StubReply.Error(HttpStatusCode.InternalServerError));
 
-        var act = Run(harness, operation);
+        var act = () => CwpOperationRunner.Run(harness, operation);
 
         await act.Should().ThrowAsync<HttpRequestException>();
     }
@@ -166,26 +166,5 @@ public sealed class CwpRefusalSettlingTests
 
         harness.Log.Messages.Should().Contain(message => message.Contains("refused the connection test for server 1"));
         harness.Log.Messages.Should().NotContain(message => message.Contains("Unauthorized") || message.Contains(CwpSamples.ApiKey));
-    }
-
-    /// <summary>Starts one operation of the plugin on the sample account.</summary>
-    /// <param name="harness">The harness holding the plugin.</param>
-    /// <param name="operation">The operation to run.</param>
-    /// <returns>A function that runs the operation and ignores its answer.</returns>
-    private static Func<Task> Run(CwpHarness harness, CwpOperation operation)
-    {
-        var server = CwpSamples.Server();
-        var service = CwpSamples.Service();
-        var plugin = harness.Plugin;
-
-        return operation switch
-        {
-            CwpOperation.Suspend => () => plugin.SuspendAccountAsync(new PanelSuspendContext(server, service, "overdue"), CancellationToken.None),
-            CwpOperation.Unsuspend => () => plugin.UnsuspendAccountAsync(new PanelAccountContext(server, service), CancellationToken.None),
-            CwpOperation.Terminate => () => plugin.TerminateAccountAsync(new PanelTerminateContext(server, service, "cancelled"), CancellationToken.None),
-            CwpOperation.ChangePackage => () => plugin.ChangePackageAsync(new PanelChangePackageContext(server, service, new PanelPackage("premium")), CancellationToken.None),
-            CwpOperation.ChangePassword => () => plugin.ChangePasswordAsync(new PanelChangePasswordContext(server, service, "New-pass-0002"), CancellationToken.None),
-            _ => throw new ArgumentOutOfRangeException(nameof(operation), operation, "The operation has no run."),
-        };
     }
 }

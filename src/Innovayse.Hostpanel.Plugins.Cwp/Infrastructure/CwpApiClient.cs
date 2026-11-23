@@ -20,7 +20,8 @@ namespace Innovayse.Hostpanel.Plugins.Cwp.Infrastructure;
 /// </summary>
 /// <remarks>
 /// Logs carry action names and sizes only. The panel's own sentence and the request addresses can echo account data, so
-/// neither is written to a log.
+/// neither is written to a log. The one exception is a refusal of the API key: its sentence says why the key was refused,
+/// and it is logged shortened and with the key masked.
 /// </remarks>
 internal sealed class CwpApiClient : ICwpApi
 {
@@ -130,12 +131,18 @@ internal sealed class CwpApiClient : ICwpApi
     /// <inheritdoc/>
     public async Task<CwpAccountLookup> FindAccountAsync(CwpConnection connection, string username, CancellationToken ct)
     {
-        var raw = await PostAsync(
+        var reply = await PostAsync(
             connection,
             CwpEndpoints.AccountDetail,
             new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.List, User = username },
             ct);
-        var lookup = CwpAccountLookupReader.Read(raw, username);
+        if (reply.AccessRefused)
+        {
+            // Already logged once by PostAsync, with the panel's message.
+            return CwpAccountLookup.AccessDenied;
+        }
+
+        var lookup = CwpAccountLookupReader.Read(reply.Body, username);
 
         _logger.LogDebug("CWP account lookup answered {Outcome}.", lookup.Outcome);
         return lookup;
@@ -146,50 +153,54 @@ internal sealed class CwpApiClient : ICwpApi
     /// The session route, not an auto login route: the panel serves no such route and answers its login form for it. This
     /// call also breaks the shape every other call returns, so it has its own reader.
     /// </remarks>
-    public async Task<string?> CreateSessionUrlAsync(CwpConnection connection, string username, CancellationToken ct)
+    public async Task<CwpAnswer<string>> CreateSessionUrlAsync(CwpConnection connection, string username, CancellationToken ct)
     {
-        var raw = await PostAsync(
+        var reply = await PostAsync(
             connection,
             CwpEndpoints.UserSession,
             new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.List, User = username },
             ct);
-        var url = CwpSessionReader.ReadUrl(raw, username);
-        if (url is null)
+        var answer = Read(reply, body => CwpSessionReader.ReadUrl(body, username));
+        if (answer.Value is null && !answer.AccessDenied)
         {
             // Only the size is logged: a session body holds live sign-in tokens, possibly for other accounts.
-            _logger.LogWarning("CWP issued no session for the account; body length {Length}.", raw.Length);
+            _logger.LogWarning("CWP issued no session for the account; body length {Length}.", reply.Body.Length);
         }
 
-        return url;
+        return answer;
     }
 
     /// <inheritdoc/>
-    public async Task<IReadOnlyList<CwpPackage>?> ListPackagesAsync(CwpConnection connection, CancellationToken ct)
+    public async Task<CwpAnswer<IReadOnlyList<CwpPackage>>> ListPackagesAsync(CwpConnection connection, CancellationToken ct)
     {
-        var raw = await PostAsync(
+        var reply = await PostAsync(
             connection,
             CwpEndpoints.Packages,
             new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.List },
             ct);
-        var packages = CwpPackageListReader.Read(raw);
+        var answer = Read(reply, CwpPackageListReader.Read);
 
-        _logger.LogDebug("CWP package list answered {Count} packages.", packages?.Count);
-        return packages;
+        if (!answer.AccessDenied)
+        {
+            _logger.LogDebug("CWP package list answered {Count} packages.", answer.Value?.Count);
+        }
+
+        return answer;
     }
 
     /// <inheritdoc/>
-    public async Task<CwpUsage?> ReadUsageAsync(CwpConnection connection, string username, CancellationToken ct)
+    public async Task<CwpAnswer<CwpUsage>> ReadUsageAsync(CwpConnection connection, string username, CancellationToken ct)
     {
-        var raw = await PostAsync(
+        var reply = await PostAsync(
             connection,
             CwpEndpoints.AccountDetail,
             new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.List, User = username },
             ct);
-        return CwpUsageReader.Read(raw);
+        return Read(reply, CwpUsageReader.Read);
     }
 
     /// <inheritdoc/>
-    public Task<IReadOnlyList<CwpAccountDetail>?> ListAccountsAsync(CwpConnection connection, CancellationToken ct)
+    public Task<CwpAnswer<IReadOnlyList<CwpAccountDetail>>> ListAccountsAsync(CwpConnection connection, CancellationToken ct)
     {
         return ReadAccountListAsync(connection, null, ct);
     }
@@ -199,39 +210,54 @@ internal sealed class CwpApiClient : ICwpApi
     /// The user name is only a filter the panel may apply. The answer is searched for the account anyway, ignoring case like
     /// the account detail lookup does, so a panel that returns every account still gives the right one.
     /// </remarks>
-    public async Task<CwpAccountLookup?> ReadAccountAsync(CwpConnection connection, string username, CancellationToken ct)
+    public async Task<CwpAnswer<CwpAccountLookup>> ReadAccountAsync(CwpConnection connection, string username, CancellationToken ct)
     {
-        var accounts = await ReadAccountListAsync(connection, username, ct);
-        if (accounts is null)
+        var answer = await ReadAccountListAsync(connection, username, ct);
+        if (answer.Value is null)
         {
-            return null;
+            return answer.AccessDenied ? CwpAnswer<CwpAccountLookup>.Denied : CwpAnswer<CwpAccountLookup>.Of(null);
         }
 
-        var account = accounts.FirstOrDefault(entry => string.Equals(entry.User, username, StringComparison.OrdinalIgnoreCase));
-        return account is null ? CwpAccountLookup.NotFound : CwpAccountLookup.Found(account);
+        var account = answer.Value.FirstOrDefault(entry => string.Equals(entry.User, username, StringComparison.OrdinalIgnoreCase));
+        return CwpAnswer<CwpAccountLookup>.Of(account is null ? CwpAccountLookup.NotFound : CwpAccountLookup.Found(account));
     }
 
     /// <summary>Posts the account list call, optionally filtered to one user name, and reads the list.</summary>
     /// <param name="connection">Where and how to reach the panel.</param>
     /// <param name="username">The user name to filter by, or <see langword="null"/> for every account.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The accounts, or <see langword="null"/> when the panel refused the call.</returns>
+    /// <returns>The accounts, nothing when the panel refused the call, or a refusal of the API key.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
     /// <exception cref="InvalidOperationException">The answer was empty, was not the panel's API or held no list.</exception>
-    private async Task<IReadOnlyList<CwpAccountDetail>?> ReadAccountListAsync(
+    private async Task<CwpAnswer<IReadOnlyList<CwpAccountDetail>>> ReadAccountListAsync(
         CwpConnection connection,
         string? username,
         CancellationToken ct)
     {
-        var raw = await PostAsync(
+        var reply = await PostAsync(
             connection,
             CwpEndpoints.Account,
             new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.List, User = username },
             ct);
-        var accounts = CwpAccountListReader.Read(raw);
+        var answer = Read(reply, CwpAccountListReader.Read);
 
-        _logger.LogDebug("CWP account list answered {Count} accounts.", accounts?.Count);
-        return accounts;
+        if (!answer.AccessDenied)
+        {
+            _logger.LogDebug("CWP account list answered {Count} accounts.", answer.Value?.Count);
+        }
+
+        return answer;
+    }
+
+    /// <summary>Reads the body of a reply, unless the panel refused the API key, which is an answer of its own.</summary>
+    /// <typeparam name="T">The kind of value the reader returns.</typeparam>
+    /// <param name="reply">The reply of the panel.</param>
+    /// <param name="read">The reader of the body.</param>
+    /// <returns>A refusal of the key, or what the reader made of the body.</returns>
+    private static CwpAnswer<T> Read<T>(CwpReply reply, Func<string, T?> read)
+        where T : class
+    {
+        return reply.AccessRefused ? CwpAnswer<T>.Denied : CwpAnswer<T>.Of(read(reply.Body));
     }
 
     /// <summary>Posts a form and reads the verdict of the answer.</summary>
@@ -239,7 +265,7 @@ internal sealed class CwpApiClient : ICwpApi
     /// <param name="path">The path of the endpoint, appended to the API address.</param>
     /// <param name="form">The form fields.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Whether the panel accepted or refused.</returns>
+    /// <returns>Whether the panel accepted, refused, or refused the API key itself.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
     /// <exception cref="InvalidOperationException">The answer was empty or was not the panel's API.</exception>
     private async Task<CwpReplyKind> SendAsync(
@@ -248,22 +274,31 @@ internal sealed class CwpApiClient : ICwpApi
         CwpAccountForm form,
         CancellationToken ct)
     {
-        var raw = await PostAsync(connection, path, form, ct);
-        var kind = CwpReplyReader.ReadKind(raw);
+        var reply = await PostAsync(connection, path, form, ct);
+        if (reply.AccessRefused)
+        {
+            // Already logged once by PostAsync, with the panel's message.
+            return CwpReplyKind.AccessDenied;
+        }
+
+        var kind = CwpReplyReader.ReadKind(reply.Body);
 
         _logger.LogDebug("CWP {Action} answered {Kind}.", form.Action, kind);
         return kind;
     }
 
-    /// <summary>Posts a form on a client from the transport and reads the body of the answer.</summary>
+    /// <summary>
+    /// Posts a form on a client from the transport and reads the answer. A refusal of the API key itself, HTTP 401 or 403 or
+    /// the panel's own error reply about the key, is an answer, not a fault, and is logged with the panel's short sentence.
+    /// </summary>
     /// <param name="connection">Where and how to reach the panel; its server decides how a certificate is treated.</param>
     /// <param name="path">The path of the endpoint, appended to the API address; the address is never logged.</param>
     /// <param name="form">The form fields.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The response body.</returns>
+    /// <returns>The response body, and whether the panel refused the key.</returns>
     /// <exception cref="HttpRequestException">The request failed, timed out or the panel answered an error.</exception>
     /// <exception cref="InvalidOperationException">The answer came from another host or was over the limit.</exception>
-    private async Task<string> PostAsync(
+    private async Task<CwpReply> PostAsync(
         CwpConnection connection,
         string path,
         CwpAccountForm form,
@@ -279,10 +314,27 @@ internal sealed class CwpApiClient : ICwpApi
         {
             using var response = await _http.SendAsync(client, request, RequestTimeout, ct);
             PluginHttp.EnsureFinalHost(response, address);
-            response.EnsureSuccessStatusCode();
+            if (!CwpReplyReader.IsAccessStatus(response.StatusCode))
+            {
+                response.EnsureSuccessStatusCode();
+            }
 
             var bytes = await _http.ReadBoundedAsync(response, MaxBodyBytes, RequestTimeout, ct);
-            return Encoding.UTF8.GetString(bytes);
+            var body = Encoding.UTF8.GetString(bytes);
+            if (!CwpReplyReader.TryReadAccessRefusal(response.StatusCode, body, connection.ApiKey, out var excerpt))
+            {
+                return new CwpReply(body, false);
+            }
+
+            // The panel's sentence is logged only here, only for a refused key, shortened and without the key: it is the one
+            // thing that tells an operator the key was refused rather than the account state being unknown.
+            _logger.LogWarning(
+                "CWP server {ServerId} refused the API key on {Endpoint} (HTTP {Status}): {PanelMessage}",
+                connection.Server.ServerId,
+                path,
+                (int)response.StatusCode,
+                excerpt);
+            return new CwpReply(body, true);
         }
         catch (PluginHttpException ex)
         {
