@@ -6,6 +6,13 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.4]
+
+### Changed
+
+- The plugin is built against `Hostpanel.Sdk` and `Hostpanel.Sdk.Packaging` 3.16.0. That SDK adds `PluginWebsite.PhpCliPath` and `PluginSshAccess.HostKey`, both values the host builds for the plugins that call its hosting and SSH access APIs. This plugin is a hosting panel plugin that builds neither type, so no behaviour changes: the helpers of its SSH key agent profile already answer `php_cli` from `ensure-website` and the `N.N`, tab, absolute path lines from `php-versions`, which is what the host stores as the PHP CLI path of a website. The host key is the agent's own and CWP has no means of its own to report it, so the plugin leaves it to the host.
+- `minHostVersion` stays `0.10.0`. The host ships SDK 3.16.0 from that release.
+
 ## [1.3.3]
 
 ### Changed
