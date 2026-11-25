@@ -11,4 +11,13 @@ public static class CwpConfigKeys
 
     /// <summary>The most files a new account may hold open at once.</summary>
     public const string OpenFileLimit = "open_file_limit";
+
+    /// <summary>The inode limit of a new account; 0 means unlimited.</summary>
+    public const string InodeLimit = "inode_limit";
+
+    /// <summary>Whether a new account asks the panel for a free SSL certificate.</summary>
+    public const string AutoSslOnCreate = "autossl_on_create";
+
+    /// <summary>Whether backup is switched on for a new account.</summary>
+    public const string BackupOnCreate = "backup_on_create";
 }

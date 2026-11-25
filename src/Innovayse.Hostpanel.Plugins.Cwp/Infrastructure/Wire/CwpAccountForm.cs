@@ -12,8 +12,8 @@ internal sealed class CwpAccountForm
     /// <summary>Gets the API key of the server.</summary>
     public required string Key { get; init; }
 
-    /// <summary>Gets the action the panel is asked to perform.</summary>
-    public required CwpAction Action { get; init; }
+    /// <summary>Gets the action the panel is asked to perform, or <see langword="null"/> for a call that takes none.</summary>
+    public CwpAction? Action { get; init; }
 
     /// <summary>Gets the primary domain of the account.</summary>
     public string? Domain { get; init; }
@@ -42,6 +42,15 @@ internal sealed class CwpAccountForm
     /// <summary>Gets the server address the account is bound to.</summary>
     public string? ServerIps { get; init; }
 
+    /// <summary>Gets a value indicating whether the panel is asked for a free SSL certificate on creation.</summary>
+    public bool AutoSsl { get; init; }
+
+    /// <summary>Gets a value indicating whether backup is switched on on creation.</summary>
+    public bool Backup { get; init; }
+
+    /// <summary>Gets how many hours a sign-in session stays valid, or <see langword="null"/> to leave it to the panel's default.</summary>
+    public int? TimerHours { get; init; }
+
     /// <summary>Converts the form into URL encoded content for a POST body; the fields that are not set are left out.</summary>
     /// <returns>Form content ready to send as the request body.</returns>
     public FormUrlEncodedContent ToFormContent()
@@ -49,9 +58,9 @@ internal sealed class CwpAccountForm
         var fields = new List<KeyValuePair<string, string>>
         {
             new("key", Key),
-            new("action", WireAction(Action)),
         };
 
+        AddIfSet(fields, "action", Action is { } action ? WireAction(action) : null);
         AddIfSet(fields, "domain", Domain);
         AddIfSet(fields, "user", User);
         AddIfSet(fields, "pass", Pass);
@@ -61,6 +70,9 @@ internal sealed class CwpAccountForm
         AddIfSet(fields, "limit_nproc", Number(LimitNproc));
         AddIfSet(fields, "limit_nofile", Number(LimitNofile));
         AddIfSet(fields, "server_ips", ServerIps);
+        AddIfSet(fields, "autossl", AutoSsl ? "1" : null);
+        AddIfSet(fields, "backup", Backup ? "on" : null);
+        AddIfSet(fields, "timer", Number(TimerHours));
 
         return new FormUrlEncodedContent(fields);
     }

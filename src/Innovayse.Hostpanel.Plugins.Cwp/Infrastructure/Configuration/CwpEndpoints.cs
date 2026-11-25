@@ -17,4 +17,7 @@ internal static class CwpEndpoints
 
     /// <summary>List the hosting packages.</summary>
     public const string Packages = "/v1/packages";
+
+    /// <summary>Check that the API key is accepted from the caller's address. It needs no permission on the key and takes no action.</summary>
+    public const string TestConnection = "/v1/testconex";
 }

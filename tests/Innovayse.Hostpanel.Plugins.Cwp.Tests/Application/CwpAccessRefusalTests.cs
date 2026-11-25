@@ -51,7 +51,7 @@ public sealed class CwpAccessRefusalTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.UserSession, StubReply.Forbidden(PanelBodies.KeyRequired));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Forbidden(PanelBodies.KeyRequired));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Forbidden(PanelBodies.KeyRequired));
 
         var result = await harness.Plugin.CreateSsoLinkAsync(
             new PanelSsoContext(CwpSamples.Server(), CwpSamples.Service(), null), CancellationToken.None);
@@ -69,7 +69,7 @@ public sealed class CwpAccessRefusalTests
     public async Task GetLoginDetails_PanelAnswers403_IsRefusedWithAccessDenied()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Forbidden(PanelBodies.KeyRequired));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Forbidden(PanelBodies.KeyRequired));
 
         var result = await harness.Plugin.GetLoginDetailsAsync(CwpSamples.Account(), CancellationToken.None);
 
@@ -84,6 +84,7 @@ public sealed class CwpAccessRefusalTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Forbidden(PanelBodies.KeyRequired));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Forbidden(PanelBodies.KeyRequired));
 
         var result = await harness.Plugin.GetUsageAsync(CwpSamples.Account(), CancellationToken.None);
 
@@ -114,7 +115,7 @@ public sealed class CwpAccessRefusalTests
     public async Task TestConnection_PanelAnswers403_ReportsAnAuthenticationFailure()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.Packages, StubReply.Forbidden(PanelBodies.KeyRequired));
+        harness.Panel.Script(CwpEndpoints.TestConnection, StubReply.Forbidden(PanelBodies.KeyRequired));
 
         var result = await harness.Plugin.TestConnectionAsync(new PanelTestConnectionContext(CwpSamples.Server()), CancellationToken.None);
 
@@ -142,7 +143,7 @@ public sealed class CwpAccessRefusalTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.ActiveAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.ActiveAccount));
 
         var result = await Suspend(harness);
 
@@ -158,7 +159,7 @@ public sealed class CwpAccessRefusalTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Html(PanelBodies.ErrorPage));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Html(PanelBodies.ErrorPage));
 
         var act = () => Suspend(harness);
 

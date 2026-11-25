@@ -37,6 +37,26 @@ public sealed class CwpAccountFormTests
         body.Should().Be("key=k&action=add&user=acme&inode=0&limit_nproc=40");
     }
 
+    /// <summary>A call that takes no action, such as the connection test, writes the key only.</summary>
+    [Fact]
+    public async Task ToFormContent_NoAction_WritesTheKeyOnly()
+    {
+        var body = await new CwpAccountForm { Key = "k" }.ToFormContent().ReadAsStringAsync();
+
+        body.Should().Be("key=k");
+    }
+
+    /// <summary>The switches are written the way the panel reads them, only when they are on, and the timer as digits.</summary>
+    [Fact]
+    public async Task ToFormContent_SwitchesAndTimer_AreWrittenOnlyWhenSet()
+    {
+        var on = new CwpAccountForm { Key = "k", Action = CwpAction.Add, AutoSsl = true, Backup = true, TimerHours = 1 };
+        var off = new CwpAccountForm { Key = "k", Action = CwpAction.Add };
+
+        (await on.ToFormContent().ReadAsStringAsync()).Should().Be("key=k&action=add&autossl=1&backup=on&timer=1");
+        (await off.ToFormContent().ReadAsStringAsync()).Should().Be("key=k&action=add");
+    }
+
     /// <summary>The routes are the ones the panel serves.</summary>
     [Fact]
     public void Endpoints_AreThePanelsRoutes()
@@ -46,5 +66,6 @@ public sealed class CwpAccountFormTests
         CwpEndpoints.AccountDetail.Should().Be("/v1/accountdetail");
         CwpEndpoints.UserSession.Should().Be("/v1/user_session");
         CwpEndpoints.Packages.Should().Be("/v1/packages");
+        CwpEndpoints.TestConnection.Should().Be("/v1/testconex");
     }
 }

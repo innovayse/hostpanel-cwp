@@ -51,6 +51,38 @@ public sealed class CwpAccountOperationTests
         request.Form["limit_nproc"].Should().Be("40");
         request.Form["limit_nofile"].Should().Be("150");
         request.Form["server_ips"].Should().Be(CwpSamples.IpAddress);
+        request.Form.Should().NotContainKey("autossl").And.NotContainKey("backup", "the defaults of the panel stay in force");
+    }
+
+    /// <summary>The saved inode limit, the free SSL switch and the backup switch are sent on a create.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CreateAccount_SavedAccountDefaults_AreSent()
+    {
+        var harness = new CwpHarness(inodeLimit: "250000", autoSslOnCreate: "true", backupOnCreate: "True");
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Ok));
+
+        await harness.Plugin.CreateAccountAsync(CwpSamples.CreateContext(), CancellationToken.None);
+
+        var form = harness.Panel.Requests.Should().ContainSingle().Which.Form;
+        form["inode"].Should().Be("250000");
+        form["autossl"].Should().Be("1");
+        form["backup"].Should().Be("on");
+    }
+
+    /// <summary>A switch that is off or not a boolean is left out, and an inode limit that is not a number is the default.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CreateAccount_SwitchesOffOrUnusable_AreLeftOut()
+    {
+        var harness = new CwpHarness(inodeLimit: "lots", autoSslOnCreate: "false", backupOnCreate: "yes");
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Ok));
+
+        await harness.Plugin.CreateAccountAsync(CwpSamples.CreateContext(), CancellationToken.None);
+
+        var form = harness.Panel.Requests.Should().ContainSingle().Which.Form;
+        form["inode"].Should().Be("0");
+        form.Should().NotContainKey("autossl").And.NotContainKey("backup");
     }
 
     /// <summary>The saved port and the saved SSL switch of the server decide the address of the API.</summary>
@@ -116,7 +148,7 @@ public sealed class CwpAccountOperationTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.ActiveAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.ActiveAccount));
 
         var result = await harness.Plugin.CreateAccountAsync(CwpSamples.CreateContext(), CancellationToken.None);
 
@@ -132,7 +164,7 @@ public sealed class CwpAccountOperationTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.NoAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.NoAccount));
 
         var result = await harness.Plugin.CreateAccountAsync(CwpSamples.CreateContext(), CancellationToken.None);
 
@@ -163,7 +195,7 @@ public sealed class CwpAccountOperationTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Html(PanelBodies.ErrorPage));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Html(PanelBodies.ErrorPage));
 
         var act = () => harness.Plugin.CreateAccountAsync(CwpSamples.CreateContext(), CancellationToken.None);
 
@@ -208,7 +240,7 @@ public sealed class CwpAccountOperationTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.SuspendedAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.SuspendedAccount));
 
         var result = await harness.Plugin.SuspendAccountAsync(
             new PanelSuspendContext(CwpSamples.Server(), CwpSamples.Service(), "overdue"), CancellationToken.None);
@@ -223,7 +255,7 @@ public sealed class CwpAccountOperationTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.ActiveAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.ActiveAccount));
 
         var result = await harness.Plugin.SuspendAccountAsync(
             new PanelSuspendContext(CwpSamples.Server(), CwpSamples.Service(), "overdue"), CancellationToken.None);
@@ -239,7 +271,7 @@ public sealed class CwpAccountOperationTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.NoAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.NoAccount));
 
         var result = await harness.Plugin.SuspendAccountAsync(
             new PanelSuspendContext(CwpSamples.Server(), CwpSamples.Service(), "overdue"), CancellationToken.None);
@@ -282,7 +314,7 @@ public sealed class CwpAccountOperationTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.ActiveAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.ActiveAccount));
 
         var result = await harness.Plugin.UnsuspendAccountAsync(CwpSamples.Account(), CancellationToken.None);
 
@@ -296,7 +328,7 @@ public sealed class CwpAccountOperationTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.SuspendedAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.SuspendedAccount));
 
         var result = await harness.Plugin.UnsuspendAccountAsync(CwpSamples.Account(), CancellationToken.None);
 
@@ -327,7 +359,7 @@ public sealed class CwpAccountOperationTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.NoAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.NoAccount));
 
         var result = await harness.Plugin.TerminateAccountAsync(
             new PanelTerminateContext(CwpSamples.Server(), CwpSamples.Service(), "cancelled"), CancellationToken.None);
@@ -342,7 +374,7 @@ public sealed class CwpAccountOperationTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.ActiveAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.ActiveAccount));
 
         var result = await harness.Plugin.TerminateAccountAsync(
             new PanelTerminateContext(CwpSamples.Server(), CwpSamples.Service(), "cancelled"), CancellationToken.None);
@@ -357,7 +389,7 @@ public sealed class CwpAccountOperationTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.Refused));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.Refused));
 
         var act = () => harness.Plugin.TerminateAccountAsync(
             new PanelTerminateContext(CwpSamples.Server(), CwpSamples.Service(), "cancelled"), CancellationToken.None);
@@ -409,7 +441,7 @@ public sealed class CwpAccountOperationTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.NoAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.NoAccount));
 
         var result = await harness.Plugin.ChangePackageAsync(
             new PanelChangePackageContext(CwpSamples.Server(), CwpSamples.Service(), new PanelPackage("premium")), CancellationToken.None);
@@ -424,7 +456,7 @@ public sealed class CwpAccountOperationTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.ActiveAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.ActiveAccount));
 
         var result = await harness.Plugin.ChangePackageAsync(
             new PanelChangePackageContext(CwpSamples.Server(), CwpSamples.Service(), new PanelPackage("premium")), CancellationToken.None);
@@ -458,7 +490,7 @@ public sealed class CwpAccountOperationTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.ChangePassword, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.NoAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.NoAccount));
 
         var result = await harness.Plugin.ChangePasswordAsync(
             new PanelChangePasswordContext(CwpSamples.Server(), CwpSamples.Service(), "New-pass-0002"), CancellationToken.None);
@@ -473,7 +505,7 @@ public sealed class CwpAccountOperationTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.ChangePassword, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.ActiveAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.ActiveAccount));
 
         var result = await harness.Plugin.ChangePasswordAsync(
             new PanelChangePasswordContext(CwpSamples.Server(), CwpSamples.Service(), "New-pass-0002"), CancellationToken.None);
@@ -494,7 +526,10 @@ public sealed class CwpAccountOperationTests
 
         result.Outcome.Should().Be(PanelOperationOutcome.Succeeded);
         result.Url.Should().Be(PanelBodies.SessionUrl);
-        harness.Panel.Requests.Should().ContainSingle().Which.Path.Should().Be("/v1/user_session");
+        var request = harness.Panel.Requests.Should().ContainSingle().Which;
+        request.Path.Should().Be("/v1/user_session");
+        request.Form["action"].Should().Be("list");
+        request.Form["timer"].Should().Be("1", "the panel counts the timer in hours and defaults to 15");
     }
 
     /// <summary>A session the panel issued for somebody else is never handed over; the account is looked up instead.</summary>
@@ -504,13 +539,62 @@ public sealed class CwpAccountOperationTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.UserSession, StubReply.Json(PanelBodies.Session));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.NoAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.NoAccount));
 
         var result = await harness.Plugin.CreateSsoLinkAsync(
             new PanelSsoContext(CwpSamples.Server(), CwpSamples.Service("someoneelse"), null), CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
         result.Url.Should().BeNull();
+    }
+
+    /// <summary>An error reply for a session of an account the panel does not hold is not found, and the panel's short sentence is logged without the key.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CreateSsoLink_ErrorReplyForAMissingAccount_ReturnsNotFoundAndLogsTheSentence()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.UserSession, StubReply.Json("""{"status":"Error","msj":"user does not exist"}"""));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.NoAccount));
+
+        var result = await harness.Plugin.CreateSsoLinkAsync(
+            new PanelSsoContext(CwpSamples.Server(), CwpSamples.Service(), null), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
+        harness.Log.Messages.Should().ContainSingle(message => message.Contains("user does not exist"));
+    }
+
+    /// <summary>An error reply for an account the panel holds is a refusal, not an exception, and its sentence is logged with the key masked.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CreateSsoLink_ErrorReplyForAnExistingAccount_ReturnsRefusedAndLogsTheMaskedSentence()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.UserSession, StubReply.Json(PanelBodies.Refused));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.ActiveAccount));
+
+        var result = await harness.Plugin.CreateSsoLinkAsync(
+            new PanelSsoContext(CwpSamples.Server(), CwpSamples.Service(), null), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.Refused);
+        result.Reason.Should().Be(PanelRefusalReason.Other);
+        harness.Log.Messages.Should().Contain(message => message.Contains("Unauthorized action"));
+        harness.Log.Messages.Should().NotContain(message => message.Contains(CwpSamples.ApiKey));
+    }
+
+    /// <summary>A body that is not the panel's API at all still leaves the state unknown, so the call throws.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CreateSsoLink_BodyIsNotThePanelsApi_Throws()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.UserSession, StubReply.Html(PanelBodies.ErrorPage));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Html(PanelBodies.ErrorPage));
+
+        var act = () => harness.Plugin.CreateSsoLinkAsync(
+            new PanelSsoContext(CwpSamples.Server(), CwpSamples.Service(), null), CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
     }
 
     /// <summary>No session for an account that exists is a refusal.</summary>
@@ -520,7 +604,7 @@ public sealed class CwpAccountOperationTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.UserSession, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.ActiveAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.ActiveAccount));
 
         var result = await harness.Plugin.CreateSsoLinkAsync(
             new PanelSsoContext(CwpSamples.Server(), CwpSamples.Service(), null), CancellationToken.None);
@@ -628,6 +712,8 @@ public sealed class CwpAccountOperationTests
         usage.MailboxesLimit.Should().Be(10);
         usage.DatabasesUsed.Should().Be(2);
         usage.DatabasesLimit.Should().Be(5);
+        usage.DomainsUsed.Should().Be(2);
+        usage.DomainsLimit.Should().Be(4);
         var form = harness.Panel.Requests.Should().ContainSingle().Which.Form;
         form["action"].Should().Be("list");
         form["user"].Should().Be(CwpSamples.Username);
@@ -640,6 +726,7 @@ public sealed class CwpAccountOperationTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.NoAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.NoAccount));
 
         var result = await harness.Plugin.GetUsageAsync(CwpSamples.Account("ghost"), CancellationToken.None);
 
@@ -653,6 +740,7 @@ public sealed class CwpAccountOperationTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.ActiveAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.ActiveAccount));
 
         var act = () => harness.Plugin.GetUsageAsync(CwpSamples.Account(), CancellationToken.None);
 

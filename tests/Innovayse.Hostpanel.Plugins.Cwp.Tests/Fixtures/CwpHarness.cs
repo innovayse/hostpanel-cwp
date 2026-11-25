@@ -13,13 +13,25 @@ public sealed class CwpHarness
     /// <param name="userPanelPort">The saved <c>user_panel_port</c> setting, or <see langword="null"/> when none is saved.</param>
     /// <param name="processLimit">The saved <c>process_limit</c> setting, or <see langword="null"/> when none is saved.</param>
     /// <param name="openFileLimit">The saved <c>open_file_limit</c> setting, or <see langword="null"/> when none is saved.</param>
-    public CwpHarness(string? userPanelPort = null, string? processLimit = null, string? openFileLimit = null)
+    /// <param name="inodeLimit">The saved <c>inode_limit</c> setting, or <see langword="null"/> when none is saved.</param>
+    /// <param name="autoSslOnCreate">The saved <c>autossl_on_create</c> setting, or <see langword="null"/> when none is saved.</param>
+    /// <param name="backupOnCreate">The saved <c>backup_on_create</c> setting, or <see langword="null"/> when none is saved.</param>
+    public CwpHarness(
+        string? userPanelPort = null,
+        string? processLimit = null,
+        string? openFileLimit = null,
+        string? inodeLimit = null,
+        string? autoSslOnCreate = null,
+        string? backupOnCreate = null)
     {
         var settings = new Dictionary<string, string?>
         {
             [Key("user_panel_port")] = userPanelPort,
             [Key("process_limit")] = processLimit,
             [Key("open_file_limit")] = openFileLimit,
+            [Key("inode_limit")] = inodeLimit,
+            [Key("autossl_on_create")] = autoSslOnCreate,
+            [Key("backup_on_create")] = backupOnCreate,
         };
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();

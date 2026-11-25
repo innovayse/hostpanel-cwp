@@ -12,13 +12,13 @@ namespace Innovayse.Hostpanel.Plugins.Cwp.Tests.Application;
 /// </summary>
 public sealed class CwpConnectionTestTests
 {
-    /// <summary>A panel that lists its packages is connected; it reports no version and the number of accounts it lists.</summary>
+    /// <summary>A panel that accepts the connection test call is connected; it reports no version and the number of accounts it lists.</summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
     public async Task TestConnection_PanelAcceptsTheKey_IsConnected()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.Packages, StubReply.Json(PanelBodies.Packages));
+        harness.Panel.Script(CwpEndpoints.TestConnection, StubReply.Json(PanelBodies.ConnectionOk));
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.AccountList));
 
         var result = await ProvisioningContract.AssertTestConnectionAnswersAsync(
@@ -27,7 +27,8 @@ public sealed class CwpConnectionTestTests
         result.Outcome.Should().Be(PanelConnectionOutcome.Connected);
         result.Version.Should().BeNull();
         result.AccountCount.Should().Be(2);
-        harness.Panel.Requests.Should().OnlyContain(request => request.Form["action"] == "list");
+        harness.Panel.Requests.Select(request => request.Path).Should().Equal(CwpEndpoints.TestConnection, CwpEndpoints.Account);
+        harness.Panel.Requests[0].Form.Should().NotContainKey("action");
     }
 
     /// <summary>A panel that refuses the account list is still connected, and the count is left out.</summary>
@@ -36,7 +37,7 @@ public sealed class CwpConnectionTestTests
     public async Task TestConnection_PanelRefusesTheAccountList_IsConnectedWithoutACount()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.Packages, StubReply.Json(PanelBodies.Packages));
+        harness.Panel.Script(CwpEndpoints.TestConnection, StubReply.Json(PanelBodies.ConnectionOk));
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
 
         var result = await ProvisioningContract.AssertTestConnectionAnswersAsync(
@@ -52,7 +53,7 @@ public sealed class CwpConnectionTestTests
     public async Task TestConnection_AccountListIsMalformed_IsConnectedWithoutACount()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.Packages, StubReply.Json(PanelBodies.Packages));
+        harness.Panel.Script(CwpEndpoints.TestConnection, StubReply.Json(PanelBodies.ConnectionOk));
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Html(PanelBodies.ErrorPage));
 
         var result = await ProvisioningContract.AssertTestConnectionAnswersAsync(
@@ -62,18 +63,53 @@ public sealed class CwpConnectionTestTests
         result.AccountCount.Should().BeNull();
     }
 
-    /// <summary>A panel that accepts the key but answers the package call with something that is not a list is unreachable.</summary>
+    /// <summary>A key that may not list packages or accounts is still connected: the test needs no permission on the key, and the count is left out.</summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
-    public async Task TestConnection_PackageAnswerIsNotAList_IsUnreachable()
+    public async Task TestConnection_KeyHasNoPackagePermission_IsConnectedAndNeverAsksForPackages()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.Packages, StubReply.Json(PanelBodies.Ok));
+        harness.Panel.Script(CwpEndpoints.TestConnection, StubReply.Json(PanelBodies.ConnectionOk));
+        harness.Panel.Script(CwpEndpoints.Packages, StubReply.Json(PanelBodies.Refused));
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
 
         var result = await ProvisioningContract.AssertTestConnectionAnswersAsync(
             harness.Plugin, new PanelTestConnectionContext(CwpSamples.Server()), CancellationToken.None);
 
-        result.Outcome.Should().Be(PanelConnectionOutcome.Unreachable);
+        result.Outcome.Should().Be(PanelConnectionOutcome.Connected);
+        result.AccountCount.Should().BeNull();
+        harness.Panel.Requests.Should().NotContain(request => request.Path == CwpEndpoints.Packages);
+    }
+
+    /// <summary>An address that is not the origin of the key is a failed authentication, and the log tells the operator why.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task TestConnection_AddressIsNotTheOriginOfTheKey_IsAuthenticationFailedAndLogsTheReason()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.TestConnection, StubReply.Json(PanelBodies.UnauthorizedHost));
+
+        var result = await ProvisioningContract.AssertTestConnectionAnswersAsync(
+            harness.Plugin, new PanelTestConnectionContext(CwpSamples.Server()), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelConnectionOutcome.AuthenticationFailed);
+        harness.Panel.Requests.Should().ContainSingle();
+        harness.Log.Messages.Should().ContainSingle(message => message.Contains("unauthorized host"));
+    }
+
+    /// <summary>A key the panel does not know, with the sentence in <c>result</c>, is a failed authentication with the reason logged once.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task TestConnection_KeyDoesNotExist_IsAuthenticationFailedAndLogsTheReasonOnce()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.TestConnection, StubReply.Json(PanelBodies.UnknownKey));
+
+        var result = await ProvisioningContract.AssertTestConnectionAnswersAsync(
+            harness.Plugin, new PanelTestConnectionContext(CwpSamples.Server()), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelConnectionOutcome.AuthenticationFailed);
+        harness.Log.Messages.Should().ContainSingle(message => message.Contains("key does not exist"));
     }
 
     /// <summary>A panel that refuses the key is an authentication failure, not an unreachable server.</summary>
@@ -82,7 +118,7 @@ public sealed class CwpConnectionTestTests
     public async Task TestConnection_PanelRefusesTheKey_IsAuthenticationFailed()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.Packages, StubReply.Json(PanelBodies.Refused));
+        harness.Panel.Script(CwpEndpoints.TestConnection, StubReply.Json(PanelBodies.Refused));
 
         var result = await ProvisioningContract.AssertTestConnectionAnswersAsync(
             harness.Plugin, new PanelTestConnectionContext(CwpSamples.Server()), CancellationToken.None);
@@ -96,7 +132,7 @@ public sealed class CwpConnectionTestTests
     public async Task TestConnection_ServerIsDown_IsUnreachable()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.Packages, StubReply.Down());
+        harness.Panel.Script(CwpEndpoints.TestConnection, StubReply.Down());
 
         var result = await ProvisioningContract.AssertTestConnectionAnswersAsync(
             harness.Plugin, new PanelTestConnectionContext(CwpSamples.Server()), CancellationToken.None);
@@ -110,7 +146,7 @@ public sealed class CwpConnectionTestTests
     public async Task TestConnection_AnswerIsAnHtmlPage_IsUnreachable()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.Packages, StubReply.Html(PanelBodies.ErrorPage));
+        harness.Panel.Script(CwpEndpoints.TestConnection, StubReply.Html(PanelBodies.ErrorPage));
 
         var result = await ProvisioningContract.AssertTestConnectionAnswersAsync(
             harness.Plugin, new PanelTestConnectionContext(CwpSamples.Server()), CancellationToken.None);
@@ -124,7 +160,7 @@ public sealed class CwpConnectionTestTests
     public async Task TestConnection_ErrorStatus_IsUnreachable()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.Packages, StubReply.Error(HttpStatusCode.BadGateway));
+        harness.Panel.Script(CwpEndpoints.TestConnection, StubReply.Error(HttpStatusCode.BadGateway));
 
         var result = await ProvisioningContract.AssertTestConnectionAnswersAsync(
             harness.Plugin, new PanelTestConnectionContext(CwpSamples.Server()), CancellationToken.None);
@@ -152,7 +188,7 @@ public sealed class CwpConnectionTestTests
     public async Task TestConnection_ServerHasOnlyAnApiToken_TestsWithTheToken()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.Packages, StubReply.Json(PanelBodies.Packages));
+        harness.Panel.Script(CwpEndpoints.TestConnection, StubReply.Json(PanelBodies.ConnectionOk));
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.AccountList));
         var server = CwpSamples.Server(accessHash: null, apiToken: "legacy-token-0001");
 
@@ -169,7 +205,7 @@ public sealed class CwpConnectionTestTests
     public async Task TestConnection_Cancelled_Throws()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.Packages, StubReply.Json(PanelBodies.Packages));
+        harness.Panel.Script(CwpEndpoints.TestConnection, StubReply.Json(PanelBodies.ConnectionOk));
         using var source = new CancellationTokenSource();
         await source.CancelAsync();
 

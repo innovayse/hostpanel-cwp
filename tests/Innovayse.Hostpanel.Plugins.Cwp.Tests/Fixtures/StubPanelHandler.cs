@@ -27,6 +27,18 @@ public sealed class StubPanelHandler : HttpMessageHandler
         _replies[path] = new Queue<StubReply>(replies);
     }
 
+    /// <summary>
+    /// Scripts the replies for one action of a path, replacing an earlier script for it. The panel serves several actions on
+    /// one path, and a script for an action wins over the script of the whole path.
+    /// </summary>
+    /// <param name="path">The path of the endpoint.</param>
+    /// <param name="action">The value of the <c>action</c> field the replies answer.</param>
+    /// <param name="replies">The replies in order; the last one repeats.</param>
+    public void Script(string path, string action, params StubReply[] replies)
+    {
+        _replies[ActionKey(path, action)] = new Queue<StubReply>(replies);
+    }
+
     /// <inheritdoc/>
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -45,9 +57,11 @@ public sealed class StubPanelHandler : HttpMessageHandler
     {
         var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
         var uri = request.RequestUri ?? throw new InvalidOperationException("The request has no address.");
-        _requests.Add(new RecordedRequest(uri.ToString(), uri.AbsolutePath, body));
+        var recorded = new RecordedRequest(uri.ToString(), uri.AbsolutePath, body);
+        _requests.Add(recorded);
 
-        if (!_replies.TryGetValue(uri.AbsolutePath, out var queue))
+        var queue = FindScript(recorded);
+        if (queue is null)
         {
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         }
@@ -62,5 +76,27 @@ public sealed class StubPanelHandler : HttpMessageHandler
         {
             Content = new StringContent(reply.Body, Encoding.UTF8, reply.MediaType),
         };
+    }
+
+    /// <summary>Finds the script that answers a request: the one for its action, otherwise the one for its path.</summary>
+    /// <param name="request">The request.</param>
+    /// <returns>The queue of replies, or <see langword="null"/> when nothing is scripted for the request.</returns>
+    private Queue<StubReply>? FindScript(RecordedRequest request)
+    {
+        if (request.Form.TryGetValue("action", out var action) && _replies.TryGetValue(ActionKey(request.Path, action), out var byAction))
+        {
+            return byAction;
+        }
+
+        return _replies.TryGetValue(request.Path, out var byPath) ? byPath : null;
+    }
+
+    /// <summary>Builds the key a script for one action of a path is kept under.</summary>
+    /// <param name="path">The path of the endpoint.</param>
+    /// <param name="action">The value of the <c>action</c> field.</param>
+    /// <returns>The key; it holds a character no path can.</returns>
+    private static string ActionKey(string path, string action)
+    {
+        return $"{path}#{action}";
     }
 }

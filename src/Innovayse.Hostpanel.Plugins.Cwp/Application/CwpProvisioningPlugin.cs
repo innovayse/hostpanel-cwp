@@ -97,10 +97,12 @@ public sealed class CwpProvisioningPlugin :
             context.Password,
             context.Package.Name,
             context.Client.Email,
-            CwpAccountDefaults.InodeLimit,
+            CwpAccountDefaults.InodeLimit(GetConfig(CwpConfigKeys.InodeLimit)),
             CwpAccountDefaults.Limit(GetConfig(CwpConfigKeys.ProcessLimit), CwpAccountDefaults.DefaultProcessLimit),
             CwpAccountDefaults.Limit(GetConfig(CwpConfigKeys.OpenFileLimit), CwpAccountDefaults.DefaultOpenFileLimit),
-            context.Server.IpAddress);
+            context.Server.IpAddress,
+            CwpAccountDefaults.Switch(GetConfig(CwpConfigKeys.AutoSslOnCreate)),
+            CwpAccountDefaults.Switch(GetConfig(CwpConfigKeys.BackupOnCreate)));
 
         var reply = await _api.CreateAccountAsync(connection, account, ct);
         if (reply == CwpReplyKind.Accepted)
@@ -383,6 +385,8 @@ public sealed class CwpProvisioningPlugin :
                 MailboxesLimit = usage.MailboxesLimit,
                 DatabasesUsed = usage.DatabasesUsed,
                 DatabasesLimit = usage.DatabasesLimit,
+                DomainsUsed = usage.DomainsUsed,
+                DomainsLimit = usage.DomainsLimit,
             });
         }
 
@@ -437,8 +441,8 @@ public sealed class CwpProvisioningPlugin :
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The limits are the ones the panel reports for a package: disk, traffic, mailboxes and databases. The panel reports no
-    /// inode or domain limit for a package, so those stay unknown.
+    /// The limits are the ones the panel reports for a package: disk, traffic, mailboxes, databases and addon domains. The panel
+    /// reports no inode limit for a package, so that stays unknown.
     /// </remarks>
     public async Task<ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>> ListPackagesAsync(
         PanelListPackagesContext context,
@@ -471,7 +475,7 @@ public sealed class CwpProvisioningPlugin :
                 null,
                 package.MailboxesLimit,
                 package.DatabasesLimit,
-                null))
+                package.DomainsLimit))
             .ToList();
         return ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>.Done(details);
     }
@@ -493,20 +497,20 @@ public sealed class CwpProvisioningPlugin :
                 return PanelConnectionTestResult.Failed(PanelConnectionOutcome.NotConfigured);
             }
 
-            var packages = await _api.ListPackagesAsync(connection, ct);
+            var reply = await _api.TestConnectionAsync(connection, ct);
 
             // The panel has no version call, so a connected test reports no version. The count is the length of the account
-            // list, left out when the panel refuses the list or answers it with something that is not a list: the key was
-            // already accepted by the package call, so the list cannot turn the test into a failure.
-            if (packages.Value is not null)
+            // list, left out when the key may not read it or the panel answers it with something that is not a list: the key
+            // was already accepted by the test call, so the list cannot turn the test into a failure.
+            if (reply == CwpReplyKind.Accepted)
             {
                 return PanelConnectionTestResult.Connected(null, await CountAccountsAsync(connection, ct));
             }
 
-            // The panel refuses a wrong key and an address that is not allowed for the key in the same way, so both are
-            // reported as a failed authentication; the panel's sentence is not read to tell them apart.
+            // The panel refuses a wrong key, a disabled key and an address that is not allowed for the key in the same way,
+            // so all of them are reported as a failed authentication; the panel's sentence is not read to tell them apart.
             // A refused key was already logged with the server id by the client, so it is not logged twice.
-            if (!packages.AccessDenied)
+            if (reply != CwpReplyKind.AccessDenied)
             {
                 _logger.LogWarning("CWP refused the connection test for server {ServerId}.", server.ServerId);
             }
@@ -584,21 +588,19 @@ public sealed class CwpProvisioningPlugin :
             return ValueResult<PanelAccount, PanelRefusalReason>.Refused(PanelRefusalReason.Other);
         }
 
-        var answer = await _api.ReadAccountAsync(connection, username, ct);
-        if (answer.AccessDenied)
+        var lookup = await _api.FindAccountAsync(connection, username, ct);
+        switch (lookup.Outcome)
         {
-            return ValueResult<PanelAccount, PanelRefusalReason>.Refused(PanelRefusalReason.AccessDenied);
+            case CwpLookupOutcome.Found:
+                return ValueResult<PanelAccount, PanelRefusalReason>.Done(ToPanelAccount(lookup.Account!, username, connection));
+            case CwpLookupOutcome.NotFound:
+                return ValueResult<PanelAccount, PanelRefusalReason>.NotFound();
+            case CwpLookupOutcome.AccessDenied:
+                return ValueResult<PanelAccount, PanelRefusalReason>.Refused(PanelRefusalReason.AccessDenied);
+            default:
+                _logger.LogWarning("CWP refused the account read for service {ServiceId}.", context.Service.ServiceId);
+                return ValueResult<PanelAccount, PanelRefusalReason>.Refused(PanelRefusalReason.Other);
         }
-
-        if (answer.Value is not { } lookup)
-        {
-            _logger.LogWarning("CWP refused the account read for service {ServiceId}.", context.Service.ServiceId);
-            return ValueResult<PanelAccount, PanelRefusalReason>.Refused(PanelRefusalReason.Other);
-        }
-
-        return lookup.Outcome == CwpLookupOutcome.Found
-            ? ValueResult<PanelAccount, PanelRefusalReason>.Done(ToPanelAccount(lookup.Account!, username, connection))
-            : ValueResult<PanelAccount, PanelRefusalReason>.NotFound();
     }
 
     /// <summary>Counts the accounts for the connection test.</summary>

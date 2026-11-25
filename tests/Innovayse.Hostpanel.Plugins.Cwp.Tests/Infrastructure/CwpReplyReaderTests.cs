@@ -65,6 +65,9 @@ public sealed class CwpReplyReaderTests
     [InlineData("""{"status":"Error","msj":"Invalid API KEY"}""")]
     [InlineData("""{"status":"Error","msj":"IP not allowed"}""")]
     [InlineData("""{"status":"Error","msj":"Missing api_key parameter"}""")]
+    [InlineData(PanelBodies.UnauthorizedHost)]
+    [InlineData(PanelBodies.UnknownKey)]
+    [InlineData("""{"status":"Error","message":"Key off"}""")]
     public void TryReadAccessRefusal_ErrorReplyAboutTheKey_IsRefused(string body)
     {
         var refused = CwpReplyReader.TryReadAccessRefusal(HttpStatusCode.OK, body, CwpSamples.ApiKey, out var excerpt);
@@ -78,6 +81,7 @@ public sealed class CwpReplyReaderTests
     [Theory]
     [InlineData(PanelBodies.Ok)]
     [InlineData(PanelBodies.Refused)]
+    [InlineData("""{"status":"Error","result":"user does not exist"}""")]
     [InlineData("""{"status":"OK","msj":"API key accepted"}""")]
     [InlineData("""{"status":"Error","msj":"Access denied: the package quota of the reseller is used up"}""")]
     [InlineData("""{"status":"Error","msj":"Access denied to this domain"}""")]

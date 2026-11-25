@@ -28,14 +28,20 @@ internal static class CwpReplyReader
     private const int MaxScanLength = 1024;
 
     /// <summary>
-    /// The panel's wording for a refused key, compared ignoring case. The phrases name the key or the address, so a sentence
-    /// about an action or an account, "access denied" for another reason included, stays an ordinary refusal.
+    /// The panel's wording for a refused key, compared ignoring case. The first group is the wording the plugin has met in
+    /// practice, the second group the sentences the panel's documentation gives for an unknown key, an address that is not the
+    /// key's origin and a disabled key. The phrases name the key or the address, so a sentence about an action or an account,
+    /// "unauthorized action" and "access denied" included, stays an ordinary refusal.
     /// </summary>
     private static readonly string[] AccessMarkers =
     [
         "api key required", "invalid api key", "wrong api key", "missing api key", "api key is not valid", "api key not valid",
         "api_key required", "invalid api_key", "missing api_key", "ip not allowed", "ip is not allowed",
+        "key does not exist", "unauthorized host", "key off",
     ];
+
+    /// <summary>The members of an error reply that can hold the panel's sentence, in the order they are tried.</summary>
+    private static readonly string[] ErrorMessageMembers = [CwpWireFields.Message, CwpWireFields.Result, CwpWireFields.ErrorMessage];
 
     /// <summary>Tells whether an HTTP status is the panel refusing the caller: unauthorized or forbidden.</summary>
     /// <param name="status">The HTTP status of the answer.</param>
@@ -65,6 +71,19 @@ internal static class CwpReplyReader
 
         excerpt = refused ? Excerpt(message ?? string.Empty, apiKey) : string.Empty;
         return refused;
+    }
+
+    /// <summary>
+    /// Reads the sentence of an error reply for a log line, for a call whose failure is not a refused key but must still be
+    /// explainable to an operator.
+    /// </summary>
+    /// <param name="raw">The response body.</param>
+    /// <param name="apiKey">The API key that was sent; it is masked if the panel's sentence repeats it.</param>
+    /// <returns>The sentence, short, on one line and without the key, or an empty text when the body is not an error reply with one.</returns>
+    public static string ReadErrorExcerpt(string raw, string apiKey)
+    {
+        var message = ReadErrorMessage(raw);
+        return message is null ? string.Empty : Excerpt(message, apiKey);
     }
 
     /// <summary>Tells whether a status is the one that means success, ignoring case.</summary>
@@ -110,16 +129,21 @@ internal static class CwpReplyReader
         }
 
         var root = document.RootElement;
-        if (!root.TryGetProperty(CwpWireFields.Status, out var status)
-            || status.ValueKind != JsonValueKind.String
-            || IsOk(status.GetString())
-            || !root.TryGetProperty(CwpWireFields.Message, out var message)
-            || message.ValueKind != JsonValueKind.String)
+        if (!root.TryGetProperty(CwpWireFields.Status, out var status) || status.ValueKind != JsonValueKind.String || IsOk(status.GetString()))
         {
             return null;
         }
 
-        return message.GetString();
+        // The documentation puts the sentence of an error in msj, result or message, depending on the call.
+        foreach (var member in ErrorMessageMembers)
+        {
+            if (root.TryGetProperty(member, out var message) && message.ValueKind == JsonValueKind.String)
+            {
+                return message.GetString();
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Shortens the panel's sentence for a log line: the key masked in every form, control characters turned to spaces, and a length cap.</summary>

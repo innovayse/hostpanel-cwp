@@ -11,31 +11,67 @@ The plugin implements `IProvisioningPanelPlugin`, `IProvisioningPanelLoginPlugin
 
 | Operation | How |
 |---|---|
-| Create | Adds the account on `/v1/account` with the client's own email address and the server's IP address. A create without either is refused with the reason `Other` before the panel is called. The process and open file limits come from the settings below. The user name is the reference. A panel that refuses a repeat is asked about the account, and an account that is already there is answered as already applied with its domain. |
+| Create | Adds the account on `/v1/account` with the client's own email address and the server's IP address. A create without either is refused with the reason `Other` before the panel is called. The process, open file and inode limits come from the settings below, and the free SSL and backup switches are sent only when they are on. The user name is the reference. A panel that refuses a repeat is asked about the account, and an account that is already there is answered as already applied with its domain. |
 | Suspend, unsuspend | Act on `/v1/account`. A refusal is settled by reading the account: one already in the wanted state is a success. |
 | Terminate | Deletes the account, sending only the user name. An account that is already gone is answered as already applied, never as not found. |
-| Change package, change password | Change package calls `/v1/account` with `action=udp` and `package=<name>`, and change password calls `/v1/changepass`. An account the panel does not hold is answered as not found. A refused package change is read against the package the panel reports for the account (the `package` member of `/v1/accountdetail`): an account already on the package is answered as already applied. That member name is the one the create call uses and has not been confirmed against a live server. When the panel sends no package, the refusal stands as a refusal with the reason `Other`. |
-| Single sign on | Asks `/v1/user_session` and hands over the address only when the entry is exactly the asked account and the address is `https`, has no user information and is on the server's own host name or address. |
-| Test connection | Lists the hosting packages on `/v1/packages`. Connected, authentication failed (the panel refused the call), not configured (no key saved) or unreachable (no answer, or an answer that is not the panel's API). The panel has no version call, so a connected test reports no version; it reports the number of accounts from the account list. The panel refuses a wrong key and an address that is not allowed for the key in the same way, and the plugin does not read the panel's sentence to tell them apart, so both are reported as authentication failed. The server id is logged when the panel refuses. |
-| Usage | Reads `account_info` of `/v1/accountdetail`: disk and bandwidth used and the limits, which the panel reports in megabytes, and the mailboxes and databases used and their limits (`email_accounts`, `email_accounts_used`, `db_max` and `db_used`). A limit of zero or a word such as unlimited is reported as no limit. The panel documents no inode or domain figure for an account, so those stay unknown. An account the panel does not hold is answered as not found. |
+| Change package, change password | Change package calls `/v1/account` with `action=udp` and `package=<name>`, and change password calls `/v1/changepass`. An account the panel does not hold is answered as not found. A refused package change is read against the package the panel reports for the account (the `package_name` of its entry in the account list): an account already on the package is answered as already applied. When the panel sends no package, the refusal stands as a refusal with the reason `Other`. |
+| Single sign on | Asks `/v1/user_session` (`action=list`, `user`, `timer`) with the documented `timer` of one hour (the panel counts it in hours and keeps a session for 15 hours when none is sent) and hands over the address only when the entry is exactly the asked account and the address is `https`, has no user information and is on the server's own host name or address. An error reply (no such account, a key without the Autologin permission) is answered as not found or as a refusal with the reason `Other`, and the panel's short sentence is logged with the key masked. |
+| Test connection | Calls the panel's own test call, `/v1/testconex`, which needs no permission on the key. Connected, authentication failed (the panel refused the key), not configured (no key saved) or unreachable (no answer, or an answer that is not the panel's API). The panel has no version call, so a connected test reports no version; it reports the number of accounts from the account list, and leaves the count out when the key may not read that list. The panel refuses a wrong key, a disabled key and an address that is not the origin of the key in the same way, and the plugin does not read the panel's sentence to tell them apart, so all of them are reported as authentication failed. The log line of the refusal carries the panel's short sentence (`key does not exist`, `unauthorized host`, `Key off`), which tells an operator which of them it was (see the API setup section). The server id is logged when the panel refuses. |
+| Usage | Reads `account_info` of `/v1/accountdetail`: disk and bandwidth used and the limits, which the panel reports in megabytes, the mailboxes and databases used and their limits (`email_accounts`, `email_accounts_used`, `db_max` and `db_used`), the addon domain limit (`addons_domains`) and the domains in use, which are the entries of the `domains` list of the reply. A limit of zero or a word such as unlimited is reported as no limit. The panel documents no inode figure for an account, and the SDK usage figures have no FTP field, so those are not reported. An account the panel does not hold is answered as not found. |
 | Account listing | Reads the `list` action of `/v1/account`, which answers every account the key can see, with the server address of each (`ip_address`), and hands the host 50 at a time. The cursor is the position in that list, so an account made between two pages can shift the next one. |
 | Account read | Reads the `list` action of `/v1/account` filtered to the account's user name and answers that account: the user name as its reference, the domain, the state, the package, the sign-in page address and the server address the account is bound to (`ip_address`). An account the list does not hold is answered as not found, and a list the panel refuses as a refusal with the reason `Other`. A server address that is blank or not an IP address is left unknown. |
-| Login details | Reads the account on `/v1/accountdetail` and answers the user name, the domain, the server's IP address and the sign-in page address. The panel never returns a password, so the details carry none: the client signs in with the password the host set. An account the panel does not hold is answered as not found. |
-| Package listing | Reads the `list` action of `/v1/packages` and answers each package with its name, disk quota, traffic quota, mailbox limit and database limit. A limit of zero is reported as no limit. The panel documents no inode or domain limit for a package, so those stay unknown. The connection test and the listing share this one call. |
+| Login details | Reads the account from the account list, filtered to its user name, and answers the user name, the domain, the server's IP address and the sign-in page address. The panel never returns a password, so the details carry none: the client signs in with the password the host set. An account the panel does not hold is answered as not found. |
+| Package listing | Reads the `list` action of `/v1/packages` and answers each package with its name, disk quota, traffic quota, mailbox limit, database limit and addon domain limit (`addons_domains`). A limit of zero is reported as no limit. The panel documents no inode limit for a package, so that stays unknown. The connection test and the listing share this one call. |
 | SSH key agent profile | The package carries the profile the host's SSH key agent uses on a CWP server (`agent/profile.conf`) and the helpers it runs there (`agent/helpers`: the account check, website and database create and remove, and the list of PHP versions). `plugin.json` names it with `sshAgentProfile`. The files are checked in the tests with `PluginAgentPackageChecker` of `Hostpanel.Sdk.Packaging`, the same code the host checks an upload with, and the helpers run for real against a stand-in server tree in `tests/agent`. A host that does not read `sshAgentProfile` ignores it. |
 | Reseller accounts | Refused with the reason `Other`, for a create and for a list, without calling the panel. The plugin serves ordinary accounts only, and a user account is never made in place of a reseller. |
 
-The usage, list and package shapes follow the panel's published API documentation and have not been run against a live server.
+The usage, list and package shapes follow the panel's published API documentation (https://docs.control-webpanel.com, the Developer Guide API articles) and have not been run against a live server. Every field name the plugin reads or sends is checked against those articles.
+
+## CWP API setup
+
+The plugin talks to the panel's REST API on the server's API port. Create the key in the CWP admin panel under **CWP Settings, API Manager**, and give it what follows.
+
+* **Permissions.** Enable only the functions the plugin uses. The test call needs none.
+
+| Plugin operation | Endpoint | Permission of the key in API Manager |
+|---|---|---|
+| Create, suspend, unsuspend, terminate, change package, account list and read, lookups | `/v1/account` | Account |
+| Change password | `/v1/changepass` | Change of password |
+| Usage | `/v1/accountdetail` | Account Details |
+| Single sign on | `/v1/user_session` | Autologin |
+| Package listing | `/v1/packages` | Packages |
+| Connection test | `/v1/testconex` | none, any valid key |
+
+* **Ip Origin.** The key accepts calls only from the address entered as its Ip Origin. It must be the address the Hostpanel host calls from: its outgoing public address, or, when the host reaches the panel over a private route, its address on that private network. `ALL` or `%` allows any address and should not be used in production.
+* **Owner.** `root` for every server. A reseller key sees only that reseller's accounts and packages, and this plugin does not create reseller accounts.
+* **Format Request.** JSON.
+* **Port.** The host must reach port 2304 of the server (or the port saved on the server card). Keep it closed to everybody else.
+* **Key in Hostpanel.** The key goes into the server's access hash.
+
+How the connection test reports each case:
+
+| Test result | What it means | What the log line says |
+|---|---|---|
+| Connected | The panel accepted the key from the host's address. The account count is shown when the key may list accounts. | nothing |
+| Authentication failed | The panel refused the key. | `key does not exist` for a wrong or deleted key, `unauthorized host` when the host's address is not the Ip Origin of the key, `Key off` for a disabled key, or the HTTP 401 or 403 the panel answered |
+| Unreachable | No answer: the address, the port or a firewall is wrong, or the answer was not the panel's API. | the exception type only |
+| Not configured | No key is saved on the server, or its host name or port cannot make an address. | nothing |
+
+A key that lacks the permission of one operation passes the connection test and fails that operation later. The panel words that refusal as `Unauthorized action`, which is not specific to the key, so the plugin answers it as an ordinary refusal with the reason `Other`.
 
 ## Assumptions to verify
 
 These vendor field names and meanings come from the panel's documentation and have not been seen on a live server:
 
-- The package fields `disk_quota`, `bandwidth`, `email_accounts` and `databases` of the `list` action of `/v1/packages`, and that their values are megabytes and counts.
-- The account fields `db_max`, `db_used`, `email_accounts` and `email_accounts_used` of the `account_info` of `/v1/accountdetail`.
-- That a zero in a count (mailboxes or databases, in a package or an account) means no limit, as it does for the disk and traffic quotas.
-- The account list field `ip_address` of `/v1/account`, and that the panel applies the `user` field of the `list` action as a filter. The plugin looks for the account in the answer either way, so a panel that ignores the filter still gives the right account.
-- That a package list the panel refuses is how it answers a key it does not accept, so the listing reports the reason `AccessDenied`, as the connection test reports a failed authentication.
+* The package fields `disk_quota`, `bandwidth`, `email_accounts`, `databases` and `addons_domains` of the `list` action of `/v1/packages`, and that their values are megabytes and counts.
+* The account fields `db_max`, `db_used`, `email_accounts`, `email_accounts_used`, `addons_domains`, `space_disk`, `space_usage`, `bandwidth` and `bandwidth_used` of the `account_info` of `/v1/accountdetail`.
+* That the `domains` list of `/v1/accountdetail` holds the addon domains of the account, so its length is comparable with `addons_domains`. The documentation does not say whether the primary domain is one of its entries, so the domains in use may be one higher than the addon domains.
+* That a zero in a count (mailboxes, databases or addon domains, in a package or an account) means no limit, as it does for the disk and traffic quotas.
+* The account list fields `username`, `domain`, `package_name`, `status` (`active` or `suspended`) and `ip_address` of `/v1/account`, and that the panel applies the `user` field of the `list` action as a filter. The documentation tells the caller to filter in its own code, and the plugin does: it looks for the account in the answer either way.
+* That the `timer` of `/v1/user_session` is in hours, as the documentation says, and that a value of 1 is accepted.
+* That `autossl=1`, `backup=on` and `inode=<number>` are accepted by the `add` action of `/v1/account` as the documentation describes, and that the panel does not refuse a create because the domain does not yet point to the server when `autossl=1` is sent.
+* That the sentence of a refused key is the one the documentation gives (`key does not exist`, `unauthorized host`, `Key off`) and sits in `msj`, `result` or `message`. A wording the plugin does not know is an ordinary refusal, not a refused key.
+* That a package list the panel refuses is how it answers a key without the `Packages` permission, so the listing reports the reason `AccessDenied`.
 
 A refusal, a missing account and an unsupported operation are outcomes. The plugin throws only when it does not know what happened: the server could not be reached, the answer was empty or was not the panel's JSON, or a refusal could not be checked against the account. The panel's own sentence, the API key and passwords never appear in a result or a log line.
 
@@ -58,7 +94,7 @@ Operators and the host change in these ways when a server moves from the provide
 * **Refusals.** A refusal is no longer an exception. It is a `PanelRefusalReason`, and the plugin settles it by reading the account, so a repeat of a create, suspend, unsuspend, terminate or package change after a lost answer is a success. Only the reason `Other` is reported, because the panel does not say why it refused, except for the package listing, which reports `AccessDenied`. A page that is not the panel's JSON, an error status, or a refusal whose account lookup cannot be read throws, and the host retries.
 * **Sign-in page port.** The host wide `Cwp7UserPanelPort` option is the plugin setting `user_panel_port` below.
 * **Credentials.** The built in provider's `GetCredentials` is replaced by the login details operation: the user name, the domain, the server address and the sign-in page address. The password is never read back, as before.
-* **Connection test.** It reports the number of accounts from the account list. The built in test reported the number of packages as the account count, which was not one.
+* **Connection test.** It uses the panel's test call, which needs no permission on the key, and reports the number of accounts from the account list. The built in test reported the number of packages as the account count, which was not one.
 
 ### Settings
 
@@ -67,6 +103,9 @@ Operators and the host change in these ways when a server moves from the provide
 | `user_panel_port` | number | no | The port of the panel's sign-in page for account owners, shown to clients as the panel address. Defaults to 2083. |
 | `process_limit` | number | no | The most processes a new account may run at once. Defaults to 40. |
 | `open_file_limit` | number | no | The most files a new account may hold open at once. Defaults to 150. |
+| `inode_limit` | number | no | The most files and directories a new account may hold. 0 means no limit. Defaults to 0. |
+| `autossl_on_create` | boolean | no | Ask the panel for a free SSL certificate for the domain of a new account (`autossl=1`). The domain must already point to the server. Off by default, and then nothing is sent. |
+| `backup_on_create` | boolean | no | Switch backup on for a new account (`backup=on`). Off by default, and then nothing is sent, which leaves the panel's own default, off. |
 
 ## Websites and PHP through the SSH key agent
 

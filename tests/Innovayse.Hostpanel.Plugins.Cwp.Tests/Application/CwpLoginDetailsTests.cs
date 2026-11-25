@@ -17,7 +17,7 @@ public sealed class CwpLoginDetailsTests
     public async Task GetLoginDetails_AccountExists_ReturnsTheDetailsWithoutAPassword()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.ActiveAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.ActiveAccount));
 
         var result = await ProvisioningContract.AssertLoginDetailsAreReadableAsync(
             harness.Plugin, CwpSamples.Account(), CancellationToken.None);
@@ -38,7 +38,7 @@ public sealed class CwpLoginDetailsTests
     public async Task GetLoginDetails_SavedSignInPort_IsInTheLoginUrl()
     {
         var harness = new CwpHarness(userPanelPort: "2222");
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.ActiveAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.ActiveAccount));
 
         var result = await harness.Plugin.GetLoginDetailsAsync(CwpSamples.Account(), CancellationToken.None);
 
@@ -51,7 +51,7 @@ public sealed class CwpLoginDetailsTests
     public async Task GetLoginDetails_NoDomainAndNoServerAddress_LeavesThemNull()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json("""{"status":"OK","msj":{"user":"acme","suspended":"0"}}"""));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json("""{"status":"OK","msj":[{"username":"acme","status":"active"}]}"""));
         var context = new PanelAccountContext(CwpSamples.Server(ipAddress: null), CwpSamples.Service());
 
         var result = await harness.Plugin.GetLoginDetailsAsync(context, CancellationToken.None);
@@ -66,7 +66,7 @@ public sealed class CwpLoginDetailsTests
     public async Task GetLoginDetails_NoReferenceOrNoAccount_IsNotFound()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.NoAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.NoAccount));
 
         await ProvisioningContract.AssertUnknownAccountLoginIsNotFoundAsync(
             harness.Plugin, CwpSamples.Account("ghost"), CancellationToken.None);
@@ -82,7 +82,7 @@ public sealed class CwpLoginDetailsTests
     public async Task GetLoginDetails_LookupIsUnreadable_Throws()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.Refused));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.Refused));
 
         var act = () => harness.Plugin.GetLoginDetailsAsync(CwpSamples.Account(), CancellationToken.None);
 
@@ -95,7 +95,7 @@ public sealed class CwpLoginDetailsTests
     public async Task GetLoginDetails_NeverPrintsTheKeyOrThePanelsSentence()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.ActiveAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.ActiveAccount));
 
         var result = await harness.Plugin.GetLoginDetailsAsync(CwpSamples.Account(), CancellationToken.None);
 

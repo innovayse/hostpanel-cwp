@@ -26,10 +26,10 @@ public sealed class CwpSecretPrintingTests
     public void NewAccount_ToString_MasksThePassword()
     {
         var account = new CwpNewAccount(
-            "example.com", "acme", "pass-value-0001", "default", "owner@example.com", 0, 40, 150, "203.0.113.10");
+            "example.com", "acme", "pass-value-0001", "default", "owner@example.com", 0, 40, 150, "203.0.113.10", true, false);
 
         var printed = account.ToString();
 
-        printed.Should().Contain("acme").And.NotContain("pass-value-0001");
+        printed.Should().Contain("acme").And.Contain("AutoSsl = True").And.NotContain("pass-value-0001");
     }
 }
