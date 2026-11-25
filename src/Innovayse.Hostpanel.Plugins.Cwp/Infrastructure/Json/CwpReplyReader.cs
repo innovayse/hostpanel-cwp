@@ -27,6 +27,9 @@ internal static class CwpReplyReader
     /// <summary>The most characters of the panel's sentence that are read for masking, so a huge body costs nothing.</summary>
     private const int MaxScanLength = 1024;
 
+    /// <summary>The panel's sentence for a call that names a user the panel does not hold, compared ignoring case.</summary>
+    private const string AccountMissingMarker = "user does not exist";
+
     /// <summary>
     /// The panel's wording for a refused key, compared ignoring case. The first group is the wording the plugin has met in
     /// practice, the second group the sentences the panel's documentation gives for an unknown key, an address that is not the
@@ -39,9 +42,6 @@ internal static class CwpReplyReader
         "api_key required", "invalid api_key", "missing api_key", "ip not allowed", "ip is not allowed",
         "key does not exist", "unauthorized host", "key off",
     ];
-
-    /// <summary>The panel's sentence for a call that names a user the panel does not hold, compared ignoring case.</summary>
-    private const string AccountMissingMarker = "user does not exist";
 
     /// <summary>The members of an error reply that can hold the panel's sentence, in the order they are tried.</summary>
     private static readonly string[] ErrorMessageMembers = [CwpWireFields.Message, CwpWireFields.Result, CwpWireFields.ErrorMessage];
