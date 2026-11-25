@@ -31,6 +31,42 @@ public sealed class CwpConnectionTestTests
         harness.Panel.Requests[0].Form.Should().NotContainKey("action");
     }
 
+    /// <summary>
+    /// A panel that holds no account answers a sentence in place of the list: it is connected with zero accounts, not an
+    /// unknown count, and the sentence is logged with the key masked.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task TestConnection_PanelHoldsNoAccounts_IsConnectedWithZeroAccounts()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.TestConnection, StubReply.Json(PanelBodies.ConnectionOk));
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.NoAccountsSentence));
+
+        var result = await ProvisioningContract.AssertTestConnectionAnswersAsync(
+            harness.Plugin, new PanelTestConnectionContext(CwpSamples.Server()), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelConnectionOutcome.Connected);
+        result.AccountCount.Should().Be(0);
+        harness.Log.Messages.Should().ContainSingle(message => message.Contains("not a list") && message.Contains("No accounts on this server for key [key]"));
+        harness.Log.Messages.Should().NotContain(message => message.Contains(CwpSamples.ApiKey));
+    }
+
+    /// <summary>A reply that cannot be read at all is logged once, with its size and no sentence, and the count is left out.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task TestConnection_AccountListIsAPage_LogsTheUnreadableReplyOnce()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.TestConnection, StubReply.Json(PanelBodies.ConnectionOk));
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Html(PanelBodies.ErrorPage));
+
+        await harness.Plugin.TestConnectionAsync(new PanelTestConnectionContext(CwpSamples.Server()), CancellationToken.None);
+
+        harness.Log.Messages.Should().ContainSingle(message => message.Contains("not a list") && message.Contains("body length"));
+        harness.Log.Messages.Should().NotContain(message => message.Contains("Internal Server Error"));
+    }
+
     /// <summary>A panel that refuses the account list is still connected, and the count is left out.</summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]

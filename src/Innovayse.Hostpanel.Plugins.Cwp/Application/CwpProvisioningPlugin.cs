@@ -320,6 +320,12 @@ public sealed class CwpProvisioningPlugin :
             return PanelSsoResult.Refused(PanelRefusalReason.AccessDenied);
         }
 
+        // The panel said the user does not exist: the account is not there, whatever the account list would add.
+        if (session.AccountMissing)
+        {
+            return PanelSsoResult.NotFound();
+        }
+
         if (session.Value is { } url)
         {
             // The address is the panel's answer, and a client is sent to it: it is handed over only on the server's own host.
@@ -370,6 +376,11 @@ public sealed class CwpProvisioningPlugin :
         if (answer.AccessDenied)
         {
             return PanelUsageResult.Refused(PanelRefusalReason.AccessDenied);
+        }
+
+        if (answer.AccountMissing)
+        {
+            return PanelUsageResult.NotFound();
         }
 
         if (answer.Value is { } usage)
@@ -616,8 +627,8 @@ public sealed class CwpProvisioningPlugin :
         }
         catch (InvalidOperationException)
         {
-            // An answer that is not a list says nothing against the key, which the package call already proved.
-            _logger.LogWarning("CWP answered the account list with something that is not a list.");
+            // An answer that is not a list says nothing against the key, which the package call already proved. The client has
+            // already logged what the panel sent, so this does not log it a second time.
             return null;
         }
     }
@@ -708,6 +719,12 @@ public sealed class CwpProvisioningPlugin :
         if (reply == CwpReplyKind.AccessDenied)
         {
             return PanelActionResult.Refused(PanelRefusalReason.AccessDenied);
+        }
+
+        // The panel said the user does not exist, which is the answer the lookup below would only repeat.
+        if (reply == CwpReplyKind.AccountMissing)
+        {
+            return whenAbsent;
         }
 
         var lookup = await _api.FindAccountAsync(connection, username, ct);

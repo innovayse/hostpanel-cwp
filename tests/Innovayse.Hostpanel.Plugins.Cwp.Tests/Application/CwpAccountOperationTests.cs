@@ -1,5 +1,6 @@
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Innovayse.Hostpanel.Plugins.Cwp.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Cwp.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Cwp.Tests.Fixtures;
 
@@ -548,20 +549,95 @@ public sealed class CwpAccountOperationTests
         result.Url.Should().BeNull();
     }
 
-    /// <summary>An error reply for a session of an account the panel does not hold is not found, and the panel's short sentence is logged without the key.</summary>
+    /// <summary>
+    /// A session reply that says the user does not exist is not found, settled by that sentence alone: the account list is
+    /// not asked, and nothing is logged as a fault.
+    /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
-    public async Task CreateSsoLink_ErrorReplyForAMissingAccount_ReturnsNotFoundAndLogsTheSentence()
+    public async Task CreateSsoLink_PanelSaysTheUserDoesNotExist_ReturnsNotFoundWithoutReadingTheList()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.UserSession, StubReply.Json("""{"status":"Error","msj":"user does not exist"}"""));
-        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.NoAccount));
+        harness.Panel.Script(CwpEndpoints.UserSession, StubReply.Json(PanelBodies.UserMissing));
 
         var result = await harness.Plugin.CreateSsoLinkAsync(
             new PanelSsoContext(CwpSamples.Server(), CwpSamples.Service(), null), CancellationToken.None);
 
         result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
-        harness.Log.Messages.Should().ContainSingle(message => message.Contains("user does not exist"));
+        result.Url.Should().BeNull();
+        harness.Panel.Requests.Should().ContainSingle().Which.Path.Should().Be(CwpEndpoints.UserSession);
+        harness.Log.Messages.Should().NotContain(message => message.Contains("CWP issued no session"));
+    }
+
+    /// <summary>The sentence is read ignoring case, so a spelling of it in capitals is the same answer.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CreateSsoLink_PanelSaysTheUserDoesNotExistInCapitals_ReturnsNotFound()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.UserSession, StubReply.Json("""{"status":"Error","msj":"User does not exist."}"""));
+
+        var result = await harness.Plugin.CreateSsoLinkAsync(
+            new PanelSsoContext(CwpSamples.Server(), CwpSamples.Service(), null), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
+    }
+
+    /// <summary>
+    /// A session reply for an account the panel does not hold, on a server that holds no account at all, is not found even when
+    /// the panel's own sentence is something else: the empty list settles it, where it used to end in an exception.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CreateSsoLink_NoSessionAndThePanelHoldsNoAccounts_ReturnsNotFound()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.UserSession, StubReply.Json(PanelBodies.Refused));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.NoAccountsSentence));
+
+        var result = await harness.Plugin.CreateSsoLinkAsync(
+            new PanelSsoContext(CwpSamples.Server(), CwpSamples.Service(), null), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
+    }
+
+    /// <summary>
+    /// Every operation that names the user is not found when the panel says the user does not exist, without a read of the
+    /// account list; a terminate counts the missing account as already gone.
+    /// </summary>
+    /// <param name="operation">The operation under test.</param>
+    /// <param name="expected">The outcome of the operation.</param>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Theory]
+    [InlineData(CwpOperation.Suspend, PanelOperationOutcome.NotFound)]
+    [InlineData(CwpOperation.Unsuspend, PanelOperationOutcome.NotFound)]
+    [InlineData(CwpOperation.ChangePackage, PanelOperationOutcome.NotFound)]
+    [InlineData(CwpOperation.ChangePassword, PanelOperationOutcome.NotFound)]
+    [InlineData(CwpOperation.Terminate, PanelOperationOutcome.AlreadyApplied)]
+    public async Task Operation_PanelSaysTheUserDoesNotExist_IsNotFoundWithoutReadingTheList(CwpOperation operation, PanelOperationOutcome expected)
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.UserMissing));
+        harness.Panel.Script(CwpEndpoints.ChangePassword, StubReply.Json(PanelBodies.UserMissing));
+
+        var result = await CwpOperationRunner.Run(harness, operation);
+
+        result.Outcome.Should().Be(expected);
+        harness.Panel.Requests.Should().ContainSingle("the panel's sentence settles it and no list is read");
+    }
+
+    /// <summary>A usage read that the panel answers with "user does not exist" is not found, without a read of the account list.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task GetUsage_PanelSaysTheUserDoesNotExist_ReturnsNotFoundWithoutReadingTheList()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.UserMissing));
+
+        var result = await harness.Plugin.GetUsageAsync(CwpSamples.Account("ghost"), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
+        harness.Panel.Requests.Should().ContainSingle().Which.Path.Should().Be(CwpEndpoints.AccountDetail);
     }
 
     /// <summary>An error reply for an account the panel holds is a refusal, not an exception, and its sentence is logged with the key masked.</summary>

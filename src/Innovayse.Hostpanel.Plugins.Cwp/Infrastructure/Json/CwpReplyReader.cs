@@ -27,6 +27,9 @@ internal static class CwpReplyReader
     /// <summary>The most characters of the panel's sentence that are read for masking, so a huge body costs nothing.</summary>
     private const int MaxScanLength = 1024;
 
+    /// <summary>The panel's sentence for a call that names a user the panel does not hold, compared ignoring case.</summary>
+    private const string AccountMissingMarker = "user does not exist";
+
     /// <summary>
     /// The panel's wording for a refused key, compared ignoring case. The first group is the wording the plugin has met in
     /// practice, the second group the sentences the panel's documentation gives for an unknown key, an address that is not the
@@ -86,6 +89,31 @@ internal static class CwpReplyReader
         return message is null ? string.Empty : Excerpt(message, apiKey);
     }
 
+    /// <summary>
+    /// Reads the sentence of a reply for a log line whatever its status, for a call whose answer is neither the data it was
+    /// asked for nor an error the plugin knows, so an operator can see what the panel sent instead.
+    /// </summary>
+    /// <param name="raw">The response body.</param>
+    /// <param name="apiKey">The API key that was sent; it is masked if the panel's sentence repeats it.</param>
+    /// <returns>The sentence, short, on one line and without the key, or an empty text when the body is not JSON or holds none.</returns>
+    public static string ReadSentenceExcerpt(string raw, string apiKey)
+    {
+        using var document = Parse(raw);
+        var message = document is null ? null : ReadSentence(document.RootElement);
+        return message is null ? string.Empty : Excerpt(message, apiKey);
+    }
+
+    /// <summary>
+    /// Tells whether an answer is the panel saying that the user the call named does not exist. That is an answer about the
+    /// account, so it is settled without reading the account list, and it is never a refusal of the key.
+    /// </summary>
+    /// <param name="raw">The response body.</param>
+    /// <returns><see langword="true"/> for an error reply whose sentence is "user does not exist", ignoring case.</returns>
+    public static bool IsAccountMissing(string raw)
+    {
+        return ReadErrorMessage(raw)?.Contains(AccountMissingMarker, StringComparison.OrdinalIgnoreCase) == true;
+    }
+
     /// <summary>Tells whether a status is the one that means success, ignoring case.</summary>
     /// <param name="status">The status of a reply.</param>
     /// <returns><see langword="true"/> for <c>OK</c>.</returns>
@@ -130,6 +158,19 @@ internal static class CwpReplyReader
 
         var root = document.RootElement;
         if (!root.TryGetProperty(CwpWireFields.Status, out var status) || status.ValueKind != JsonValueKind.String || IsOk(status.GetString()))
+        {
+            return null;
+        }
+
+        return ReadSentence(root);
+    }
+
+    /// <summary>Reads the sentence of a reply, whatever its status.</summary>
+    /// <param name="root">The root of the reply.</param>
+    /// <returns>The first of <c>msj</c>, <c>result</c> and <c>message</c> that holds text, or <see langword="null"/> when the root is not an object or none does.</returns>
+    private static string? ReadSentence(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
         {
             return null;
         }

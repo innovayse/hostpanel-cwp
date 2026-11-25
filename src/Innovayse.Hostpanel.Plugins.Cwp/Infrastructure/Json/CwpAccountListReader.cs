@@ -10,7 +10,8 @@ namespace Innovayse.Hostpanel.Plugins.Cwp.Infrastructure.Json;
 /// <summary>
 /// Reads the reply to the account list call: a list of account entries under <c>msj</c>. An entry without a user name is
 /// skipped, because an account the plugin cannot name is one the host cannot refer to. The server address is read only when
-/// it is an IP address, so a placeholder word is never passed on as one.
+/// it is an IP address, so a placeholder word is never passed on as one. A server that holds no account answers an accepted
+/// reply with a sentence, or nothing, where the list would be; that is an empty list, not an unreadable one.
 /// </summary>
 internal static class CwpAccountListReader
 {
@@ -22,8 +23,8 @@ internal static class CwpAccountListReader
 
     /// <summary>Reads an account list body.</summary>
     /// <param name="raw">The response body.</param>
-    /// <returns>The accounts, or <see langword="null"/> when the panel refused the call.</returns>
-    /// <exception cref="InvalidOperationException">The body is not JSON, or an accepted reply holds no list.</exception>
+    /// <returns>The accounts, empty when the panel accepted the call and sent no list, or <see langword="null"/> when the panel refused the call.</returns>
+    /// <exception cref="InvalidOperationException">The body is not JSON, or an accepted reply holds something other than a list, a sentence or nothing where the list belongs.</exception>
     public static IReadOnlyList<CwpAccountDetail>? Read(string raw)
     {
         if (CwpReplyReader.ReadKind(raw) == CwpReplyKind.Refused)
@@ -32,7 +33,16 @@ internal static class CwpAccountListReader
         }
 
         using var document = JsonDocument.Parse(raw);
-        if (!document.RootElement.TryGetProperty(CwpWireFields.Message, out var payload) || payload.ValueKind != JsonValueKind.Array)
+
+        // The panel documents the list and no empty reply, and a server with no accounts answers its sentence in place of the
+        // list. Only a sentence, a null or no member at all is read as "no accounts": an object or a number is not something
+        // the panel is known to send, and reading it as an empty list could let a terminate call count an account as gone.
+        if (!document.RootElement.TryGetProperty(CwpWireFields.Message, out var payload) || payload.ValueKind is JsonValueKind.Null or JsonValueKind.String)
+        {
+            return [];
+        }
+
+        if (payload.ValueKind != JsonValueKind.Array)
         {
             throw new InvalidOperationException(NotAList);
         }
@@ -58,6 +68,24 @@ internal static class CwpAccountListReader
         }
 
         return accounts;
+    }
+
+    /// <summary>Tells whether a reply holds the account list itself, so a reply that does not can be reported to an operator.</summary>
+    /// <param name="raw">The response body.</param>
+    /// <returns><see langword="true"/> when the body is a JSON object with a list under <c>msj</c>.</returns>
+    public static bool IsList(string raw)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(raw);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty(CwpWireFields.Message, out var payload)
+                && payload.ValueKind == JsonValueKind.Array;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Reads the server address of an entry.</summary>

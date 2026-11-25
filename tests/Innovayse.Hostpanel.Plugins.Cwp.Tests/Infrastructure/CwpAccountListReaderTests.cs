@@ -60,16 +60,47 @@ public sealed class CwpAccountListReaderTests
         CwpAccountListReader.Read(PanelBodies.Refused).Should().BeNull();
     }
 
-    /// <summary>An accepted reply without a list, and a body that is not the panel's JSON, are errors, not answers.</summary>
+    /// <summary>A panel with no accounts answers an accepted reply with a sentence, a null or nothing where the list belongs: that is an empty list.</summary>
     /// <param name="body">The response body.</param>
     [Theory]
-    [InlineData("""{"status":"OK","msj":"Done."}""")]
+    [InlineData(PanelBodies.NoAccountsSentence)]
+    [InlineData("""{"status":"OK","msj":""}""")]
+    [InlineData("""{"status":"OK","msj":null}""")]
     [InlineData("""{"status":"OK"}""")]
+    public void Read_AcceptedWithoutAList_IsEmpty(string body)
+    {
+        CwpAccountListReader.Read(body).Should().NotBeNull().And.BeEmpty();
+    }
+
+    /// <summary>An accepted reply with something else where the list belongs, and a body that is not the panel's JSON, are errors, not answers.</summary>
+    /// <param name="body">The response body.</param>
+    [Theory]
+    [InlineData("""{"status":"OK","msj":{"accounts":0}}""")]
+    [InlineData("""{"status":"OK","msj":3}""")]
+    [InlineData("""{"status":"OK","msj":true}""")]
     [InlineData("<html>not json</html>")]
-    public void Read_NotAList_Throws(string body)
+    [InlineData("")]
+    public void Read_NotAListNorASentence_Throws(string body)
     {
         var act = () => CwpAccountListReader.Read(body);
 
         act.Should().Throw<InvalidOperationException>();
+    }
+
+    /// <summary>Only an object with a list under <c>msj</c> is the list itself.</summary>
+    /// <param name="body">The response body.</param>
+    /// <param name="expected">Whether the body is the list.</param>
+    [Theory]
+    [InlineData(PanelBodies.AccountList, true)]
+    [InlineData(PanelBodies.NoAccount, true)]
+    [InlineData(PanelBodies.NoAccountsSentence, false)]
+    [InlineData(PanelBodies.Refused, false)]
+    [InlineData("""{"status":"OK"}""", false)]
+    [InlineData("[1,2]", false)]
+    [InlineData("<html>not json</html>", false)]
+    [InlineData("", false)]
+    public void IsList_Body_IsTrueOnlyForTheList(string body, bool expected)
+    {
+        CwpAccountListReader.IsList(body).Should().Be(expected);
     }
 }

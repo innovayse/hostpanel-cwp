@@ -18,6 +18,15 @@ public static class PanelBodies
     /// <summary>An account list that holds no matching account.</summary>
     public const string NoAccount = """{"status":"OK","msj":[]}""";
 
+    /// <summary>
+    /// What a panel that holds no account answers the account list with: an accepted reply with a sentence where the list belongs.
+    /// The sentence names the key on purpose: it must be masked in the log.
+    /// </summary>
+    public const string NoAccountsSentence = """{"status":"OK","msj":"No accounts on this server for key test-api-key-0001"}""";
+
+    /// <summary>The panel's answer to a call that names a user it does not hold.</summary>
+    public const string UserMissing = """{"status":"Error","msj":"user does not exist"}""";
+
     /// <summary>An account list holding one active account, with no package.</summary>
     public const string ActiveAccount = """{"status":"OK","msj":[{"username":"acme","domain":"existing.example.com","status":"active"}]}""";
 

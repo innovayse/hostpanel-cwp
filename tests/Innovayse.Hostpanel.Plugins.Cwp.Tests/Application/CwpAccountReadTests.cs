@@ -128,11 +128,26 @@ public sealed class CwpAccountReadTests
         harness.Panel.Requests.Should().BeEmpty();
     }
 
+    /// <summary>A panel that holds no account and answers its sentence in place of the list holds no such account: not found, and the sentence is logged with the key masked.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task GetAccount_PanelHoldsNoAccounts_ReturnsNotFoundAndLogsTheMaskedSentence()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.NoAccountsSentence));
+
+        var result = await harness.Plugin.GetAccountAsync(CwpSamples.Account(), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
+        harness.Log.Messages.Should().ContainSingle(message => message.Contains("not a list") && message.Contains("No accounts on this server for key [key]"));
+        harness.Log.Messages.Should().NotContain(message => message.Contains(CwpSamples.ApiKey));
+    }
+
     /// <summary>An answer that is not the panel's list leaves the state unknown, so the call throws and repeats nothing from the page.</summary>
     /// <param name="body">The answer that is not a list.</param>
     /// <returns>A task that completes when the test has run.</returns>
     [Theory]
-    [InlineData("""{"status":"OK","msj":"Done."}""")]
+    [InlineData("""{"status":"OK","msj":{"accounts":0}}""")]
     [InlineData("<html>not json</html>")]
     public async Task GetAccount_AnswerIsNotAList_Throws(string body)
     {
