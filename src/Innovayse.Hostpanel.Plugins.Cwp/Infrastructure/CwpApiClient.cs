@@ -174,7 +174,9 @@ internal sealed class CwpApiClient : ICwpApi
             new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.List, User = username, TimerHours = SessionTimerHours },
             ct);
         var answer = Read(reply, body => CwpSessionReader.ReadUrl(body, username));
-        if (answer.Value is null && !answer.AccessDenied)
+
+        // A missing account is an answer the caller reports as not found, so it is not a fault to warn about.
+        if (answer.Value is null && !answer.AccessDenied && !answer.AccountMissing)
         {
             // A session body holds live sign-in tokens, possibly for other accounts, so only its size is logged, with the sentence
             // of an error reply, shortened and with the key masked: it is what tells an operator why no session was issued.
@@ -232,9 +234,9 @@ internal sealed class CwpApiClient : ICwpApi
     /// <param name="connection">Where and how to reach the panel.</param>
     /// <param name="username">The user name to filter by, or <see langword="null"/> for every account.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The accounts, nothing when the panel refused the call, or a refusal of the API key.</returns>
+    /// <returns>The accounts (none for a panel that holds none), nothing when the panel refused the call, or a refusal of the API key.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
-    /// <exception cref="InvalidOperationException">The answer was empty, was not the panel's API or held no list.</exception>
+    /// <exception cref="InvalidOperationException">The answer was empty, was not the panel's API or held something that is not a list.</exception>
     private async Task<CwpAnswer<IReadOnlyList<CwpAccountDetail>>> ReadAccountListAsync(
         CwpConnection connection,
         string? username,
@@ -245,6 +247,17 @@ internal sealed class CwpApiClient : ICwpApi
             CwpEndpoints.Account,
             new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.List, User = username },
             ct);
+
+        if (!reply.AccessRefused && !CwpAccountListReader.IsList(reply.Body))
+        {
+            // Logged before the body is read, so a reply that cannot be read at all is explained too: the panel's sentence, short
+            // and with the key masked, is what tells an operator what the panel sent in place of the list.
+            _logger.LogWarning(
+                "CWP answered the account list with something that is not a list; body length {Length}: {PanelMessage}",
+                reply.Body.Length,
+                CwpReplyReader.ReadSentenceExcerpt(reply.Body, connection.ApiKey));
+        }
+
         var answer = Read(reply, CwpAccountListReader.Read);
 
         if (!answer.AccessDenied)
@@ -255,15 +268,23 @@ internal sealed class CwpApiClient : ICwpApi
         return answer;
     }
 
-    /// <summary>Reads the body of a reply, unless the panel refused the API key, which is an answer of its own.</summary>
+    /// <summary>
+    /// Reads the body of a reply, unless the panel refused the API key or said that the user does not exist, which are answers
+    /// of their own.
+    /// </summary>
     /// <typeparam name="T">The kind of value the reader returns.</typeparam>
     /// <param name="reply">The reply of the panel.</param>
     /// <param name="read">The reader of the body.</param>
-    /// <returns>A refusal of the key, or what the reader made of the body.</returns>
+    /// <returns>A refusal of the key, a missing account, or what the reader made of the body.</returns>
     private static CwpAnswer<T> Read<T>(CwpReply reply, Func<string, T?> read)
         where T : class
     {
-        return reply.AccessRefused ? CwpAnswer<T>.Denied : CwpAnswer<T>.Of(read(reply.Body));
+        if (reply.AccessRefused)
+        {
+            return CwpAnswer<T>.Denied;
+        }
+
+        return reply.AccountMissing ? CwpAnswer<T>.Missing : CwpAnswer<T>.Of(read(reply.Body));
     }
 
     /// <summary>Posts a form and reads the verdict of the answer.</summary>
@@ -287,7 +308,7 @@ internal sealed class CwpApiClient : ICwpApi
             return CwpReplyKind.AccessDenied;
         }
 
-        var kind = CwpReplyReader.ReadKind(reply.Body);
+        var kind = reply.AccountMissing ? CwpReplyKind.AccountMissing : CwpReplyReader.ReadKind(reply.Body);
 
         _logger.LogDebug("CWP {Path} answered {Kind}.", path, kind);
         return kind;
@@ -329,7 +350,7 @@ internal sealed class CwpApiClient : ICwpApi
             var body = Encoding.UTF8.GetString(bytes);
             if (!CwpReplyReader.TryReadAccessRefusal(response.StatusCode, body, connection.ApiKey, out var excerpt))
             {
-                return new CwpReply(body, false);
+                return new CwpReply(body, false, CwpReplyReader.IsAccountMissing(body));
             }
 
             // The panel's sentence is logged only here, only for a refused key, shortened and without the key: it is the one
@@ -340,7 +361,7 @@ internal sealed class CwpApiClient : ICwpApi
                 path,
                 (int)response.StatusCode,
                 excerpt);
-            return new CwpReply(body, true);
+            return new CwpReply(body, true, false);
         }
         catch (PluginHttpException ex)
         {

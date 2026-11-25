@@ -95,6 +95,58 @@ public sealed class CwpReplyReaderTests
         excerpt.Should().BeEmpty();
     }
 
+    /// <summary>An error reply whose sentence says the user does not exist, in any case and with any ending, is a missing account.</summary>
+    /// <param name="body">The body.</param>
+    [Theory]
+    [InlineData(PanelBodies.UserMissing)]
+    [InlineData("""{"status":"Error","msj":"User does not exist."}""")]
+    [InlineData("""{"status":"Error","result":"user does not exist"}""")]
+    [InlineData("""{"status":"Error","message":"The user does not exist on this server"}""")]
+    public void IsAccountMissing_UserDoesNotExist_IsTrue(string body)
+    {
+        CwpReplyReader.IsAccountMissing(body).Should().BeTrue();
+    }
+
+    /// <summary>
+    /// A success, any other refusal, a refused key and a body that is not the panel's JSON are not a missing account, and a
+    /// success that merely mentions the sentence is not one either.
+    /// </summary>
+    /// <param name="body">The body.</param>
+    [Theory]
+    [InlineData(PanelBodies.Ok)]
+    [InlineData(PanelBodies.Refused)]
+    [InlineData(PanelBodies.UnknownKey)]
+    [InlineData("""{"status":"OK","msj":"user does not exist"}""")]
+    [InlineData("""{"status":"Error"}""")]
+    [InlineData(PanelBodies.ErrorPage)]
+    [InlineData("")]
+    public void IsAccountMissing_OtherAnswers_IsFalse(string body)
+    {
+        CwpReplyReader.IsAccountMissing(body).Should().BeFalse();
+    }
+
+    /// <summary>The sentence of a reply is read whatever its status, shortened, on one line and with the key masked.</summary>
+    [Fact]
+    public void ReadSentenceExcerpt_AcceptedReplyWithASentence_IsMaskedAndShortened()
+    {
+        var excerpt = CwpReplyReader.ReadSentenceExcerpt(PanelBodies.NoAccountsSentence, CwpSamples.ApiKey);
+
+        excerpt.Should().Be("No accounts on this server for key [key]");
+    }
+
+    /// <summary>A body with no sentence, and a body that is not the panel's JSON, give an empty text and never a part of the page.</summary>
+    /// <param name="body">The body.</param>
+    [Theory]
+    [InlineData("""{"status":"OK","msj":[]}""")]
+    [InlineData("""{"status":"OK"}""")]
+    [InlineData("[1,2]")]
+    [InlineData(PanelBodies.ErrorPage)]
+    [InlineData("")]
+    public void ReadSentenceExcerpt_NoSentence_IsEmpty(string body)
+    {
+        CwpReplyReader.ReadSentenceExcerpt(body, CwpSamples.ApiKey).Should().BeEmpty();
+    }
+
     /// <summary>The kept sentence is one line of at most 120 characters and never holds the key.</summary>
     [Fact]
     public void TryReadAccessRefusal_LongSentenceWithTheKey_IsShortenedAndMasked()

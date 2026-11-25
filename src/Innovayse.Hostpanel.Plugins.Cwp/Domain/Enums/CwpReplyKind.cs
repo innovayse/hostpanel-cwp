@@ -14,4 +14,10 @@ public enum CwpReplyKind
     /// would be refused the same way, so no read of the account can settle it.
     /// </summary>
     AccessDenied = 3,
+
+    /// <summary>
+    /// The panel answered that the user does not exist: the account the call named is not on the panel. It is an answer about
+    /// the account, not a fault, so no read of the account list is needed to settle it.
+    /// </summary>
+    AccountMissing = 4,
 }
