@@ -21,7 +21,7 @@ public sealed class CwpRefusalSettlingTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.PremiumAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.PremiumAccount));
 
         var result = await harness.Plugin.CreateAccountAsync(CwpSamples.CreateContext(), CancellationToken.None);
 
@@ -36,7 +36,7 @@ public sealed class CwpRefusalSettlingTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.PremiumAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.PremiumAccount));
 
         var result = await harness.Plugin.ChangePackageAsync(
             new PanelChangePackageContext(CwpSamples.Server(), CwpSamples.Service(), new PanelPackage("premium")), CancellationToken.None);
@@ -54,7 +54,7 @@ public sealed class CwpRefusalSettlingTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(detail));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(detail));
 
         var result = await harness.Plugin.ChangePackageAsync(
             new PanelChangePackageContext(CwpSamples.Server(), CwpSamples.Service(), new PanelPackage("business")), CancellationToken.None);
@@ -75,7 +75,7 @@ public sealed class CwpRefusalSettlingTests
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
         harness.Panel.Script(CwpEndpoints.ChangePassword, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Html(PanelBodies.ErrorPage));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Html(PanelBodies.ErrorPage));
 
         var act = () => CwpOperationRunner.Run(harness, operation);
 
@@ -89,7 +89,7 @@ public sealed class CwpRefusalSettlingTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.UserSession, StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Html(PanelBodies.ErrorPage));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Html(PanelBodies.ErrorPage));
 
         var act = () => harness.Plugin.CreateSsoLinkAsync(
             new PanelSsoContext(CwpSamples.Server(), CwpSamples.Service(), null), CancellationToken.None);
@@ -160,7 +160,7 @@ public sealed class CwpRefusalSettlingTests
     public async Task TestConnection_Refused_IsLoggedWithTheServerIdOnly()
     {
         var harness = new CwpHarness();
-        harness.Panel.Script(CwpEndpoints.Packages, StubReply.Json(PanelBodies.Refused));
+        harness.Panel.Script(CwpEndpoints.TestConnection, StubReply.Json(PanelBodies.Refused));
 
         await harness.Plugin.TestConnectionAsync(new PanelTestConnectionContext(CwpSamples.Server()), CancellationToken.None);
 

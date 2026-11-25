@@ -9,17 +9,11 @@ internal static class CwpWireFields
     /// <summary>The payload of a reply: the panel's sentence on a refusal, the data on a success.</summary>
     public const string Message = "msj";
 
-    /// <summary>The user name of an account entry.</summary>
-    public const string User = "user";
-
     /// <summary>The primary domain of an account entry.</summary>
     public const string Domain = "domain";
 
-    /// <summary>The suspension flag of an account entry.</summary>
-    public const string Suspended = "suspended";
-
-    /// <summary>The hosting package of an account entry.</summary>
-    public const string Package = "package";
+    /// <summary>The sentence of an error reply that does not use <see cref="Message"/> or <see cref="Result"/>.</summary>
+    public const string ErrorMessage = "message";
 
     /// <summary>The user name of an entry of the account list.</summary>
     public const string ListUser = "username";
@@ -50,6 +44,12 @@ internal static class CwpWireFields
 
     /// <summary>The number of databases a package allows.</summary>
     public const string PackageDatabases = "databases";
+
+    /// <summary>The domains of an account detail: the list under <see cref="Result"/> that holds one entry per domain.</summary>
+    public const string Domains = "domains";
+
+    /// <summary>The limit of addon domains, a member of an account's <c>account_info</c> and of a package.</summary>
+    public const string AddonDomains = "addons_domains";
 
     /// <summary>The number of mailboxes: the limit of a package and of an account's <c>account_info</c>.</summary>
     public const string EmailAccounts = "email_accounts";

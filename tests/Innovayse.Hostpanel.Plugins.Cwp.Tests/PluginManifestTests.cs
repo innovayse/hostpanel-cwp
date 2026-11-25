@@ -141,14 +141,21 @@ public sealed partial class PluginManifestTests
         var manifest = ReadManifest();
 
         manifest.Fields.Should().BeEmpty();
-        manifest.Settings.Should().HaveCount(3);
-        manifest.Settings.Should().OnlyContain(setting => setting.Type == PluginSettingType.Number && !setting.Required);
+        manifest.Settings.Should().HaveCount(6);
+        manifest.Settings.Should().OnlyContain(setting => !setting.Required);
+        manifest.Settings.Where(setting => setting.Type == PluginSettingType.Number).Select(setting => setting.Key)
+            .Should().BeEquivalentTo("user_panel_port", "process_limit", "open_file_limit", "inode_limit");
+        manifest.Settings.Where(setting => setting.Type == PluginSettingType.Boolean).Select(setting => setting.Key)
+            .Should().BeEquivalentTo("autossl_on_create", "backup_on_create");
         var port = manifest.Settings.Single(setting => setting.Key == "user_panel_port");
         port.Default.Should().Be("2083");
         port.Min.Should().Be(1);
         port.Max.Should().Be(65535);
         manifest.Settings.Single(setting => setting.Key == "process_limit").Default.Should().Be("40");
         manifest.Settings.Single(setting => setting.Key == "open_file_limit").Default.Should().Be("150");
+        manifest.Settings.Single(setting => setting.Key == "inode_limit").Default.Should().Be("0");
+        manifest.Settings.Single(setting => setting.Key == "autossl_on_create").Default.Should().Be("false");
+        manifest.Settings.Single(setting => setting.Key == "backup_on_create").Default.Should().Be("false");
     }
 
     /// <summary>English, Russian and Armenian define the same keys.</summary>

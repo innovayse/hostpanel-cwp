@@ -23,7 +23,7 @@ public sealed class CwpPackageListTests
             harness.Plugin, CwpSamples.Server(), CancellationToken.None);
 
         packages.Should().Equal(
-            new PanelPackageDetails("default", 20000L * 1024 * 1024, 100000L * 1024 * 1024, null, 10, 5, null),
+            new PanelPackageDetails("default", 20000L * 1024 * 1024, 100000L * 1024 * 1024, null, 10, 5, 3),
             new PanelPackageDetails("unlimited", null, null, null, null, null, null));
         harness.Panel.Requests.Should().ContainSingle().Which.Form["action"].Should().Be("list");
     }

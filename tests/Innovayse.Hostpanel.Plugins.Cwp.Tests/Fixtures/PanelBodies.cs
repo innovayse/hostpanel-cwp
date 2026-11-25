@@ -15,17 +15,26 @@ public static class PanelBodies
     /// <summary>A refusal: status <c>Error</c> with a sentence.</summary>
     public const string Refused = """{"status":"Error","msj":"Unauthorized action for key test-api-key-0001"}""";
 
-    /// <summary>An account detail that holds no matching account.</summary>
+    /// <summary>An account list that holds no matching account.</summary>
     public const string NoAccount = """{"status":"OK","msj":[]}""";
 
-    /// <summary>An account detail for an active account.</summary>
-    public const string ActiveAccount = """{"status":"OK","msj":{"user":"acme","domain":"existing.example.com","suspended":"0"}}""";
+    /// <summary>An account list holding one active account, with no package.</summary>
+    public const string ActiveAccount = """{"status":"OK","msj":[{"username":"acme","domain":"existing.example.com","status":"active"}]}""";
 
-    /// <summary>An account detail for an active account on the package <c>premium</c>, with the user name spelled in capitals.</summary>
-    public const string PremiumAccount = """{"status":"OK","msj":{"user":"ACME","domain":"existing.example.com","suspended":"0","package":"premium"}}""";
+    /// <summary>An account list holding one active account on the package <c>premium</c>, with the user name spelled in capitals.</summary>
+    public const string PremiumAccount = """{"status":"OK","msj":[{"username":"ACME","domain":"existing.example.com","package_name":"premium","status":"active"}]}""";
 
-    /// <summary>An account detail for a suspended account.</summary>
-    public const string SuspendedAccount = """{"status":"OK","msj":{"user":"acme","domain":"existing.example.com","suspended":"1"}}""";
+    /// <summary>An account list holding one suspended account.</summary>
+    public const string SuspendedAccount = """{"status":"OK","msj":[{"username":"acme","domain":"existing.example.com","status":"suspended"}]}""";
+
+    /// <summary>The panel's answer to the connection test call, as its documentation shows it.</summary>
+    public const string ConnectionOk = """{"status":"OK","result":"Conex Api OK"}""";
+
+    /// <summary>The panel's answer to a call from an address that is not the origin of the key, as its documentation words it.</summary>
+    public const string UnauthorizedHost = """{"status":"Error","msj":"unauthorized host"}""";
+
+    /// <summary>The panel's answer to a key that does not exist, with the sentence in <c>result</c>.</summary>
+    public const string UnknownKey = """{"status":"Error","result":"key does not exist"}""";
 
     /// <summary>An account list with an active account, a suspended one and an entry with no user name.</summary>
     public const string AccountList =
@@ -59,7 +68,8 @@ public static class PanelBodies
         """
         {"status":"OK","result":{"account_info":{"package_name":"default","space_disk":"1000","space_usage":"250",
         "bandwidth":"0","bandwidth_used":"12","state":"active","db_max":"5","db_used":"2",
-        "email_accounts":"10","email_accounts_used":"3"}}}
+        "email_accounts":"10","email_accounts_used":"3","addons_domains":"4"},
+        "domains":[{"domain":"acme.example.com"},{"domain":"extra.example.com"}]}}
         """;
 
     /// <summary>An account detail whose disk quota is a word, not a number.</summary>
@@ -77,8 +87,8 @@ public static class PanelBodies
         """
         {"status":"OK","msj":[
         {"id":"1","package_name":"default","disk_quota":"20000","bandwidth":"100000","email_accounts":"10","databases":"5",
-        "sub_domains":"10","reseller":"","accounts":""},
-        {"id":"2","package_name":"unlimited","disk_quota":"0","bandwidth":"0","email_accounts":"0","databases":"0"},
+        "sub_domains":"10","addons_domains":"3","reseller":"","accounts":""},
+        {"id":"2","package_name":"unlimited","disk_quota":"0","bandwidth":"0","email_accounts":"0","databases":"0","addons_domains":"0"},
         {"id":"3","package_name":"default","disk_quota":"1"},
         {"id":"4","disk_quota":"1"},
         "text"]}

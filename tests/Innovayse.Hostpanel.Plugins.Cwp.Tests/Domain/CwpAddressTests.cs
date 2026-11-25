@@ -12,6 +12,7 @@ public sealed class CwpAddressTests
     [InlineData("https://panel.example.test:2083/acme/?user_session=abc", true)]
     [InlineData("https://PANEL.example.test:2083/acme", true)]
     [InlineData("https://203.0.113.10:2083/acme", true)]
+    [InlineData("https://panel.example.test:2222/acme", true)]
     [InlineData("http://panel.example.test:2083/acme", false)]
     [InlineData("https://elsewhere.example.net:2083/acme", false)]
     [InlineData("https://panel.example.test.evil.example.net/acme", false)]

@@ -21,6 +21,8 @@ public sealed class CwpUsageReaderTests
         usage.MailboxesLimit.Should().Be(10);
         usage.DatabasesUsed.Should().Be(2);
         usage.DatabasesLimit.Should().Be(5);
+        usage.DomainsUsed.Should().Be(2);
+        usage.DomainsLimit.Should().Be(4);
     }
 
     /// <summary>A quota that is a word is no limit, a number sent as a JSON number is read as well, and members the reply lacks stay unknown.</summary>
@@ -36,6 +38,8 @@ public sealed class CwpUsageReaderTests
         usage.MailboxesLimit.Should().BeNull();
         usage.DatabasesUsed.Should().BeNull();
         usage.DatabasesLimit.Should().BeNull();
+        usage.DomainsUsed.Should().BeNull("the reply holds no domain list");
+        usage.DomainsLimit.Should().BeNull();
     }
 
     /// <summary>A refusal, an error page, a body without the figures and an account of another shape give none.</summary>

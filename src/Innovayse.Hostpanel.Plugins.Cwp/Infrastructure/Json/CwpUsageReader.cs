@@ -7,7 +7,7 @@ namespace Innovayse.Hostpanel.Plugins.Cwp.Infrastructure.Json;
 /// <summary>
 /// Reads the quota and usage figures of an account detail reply: the <c>account_info</c> object under <c>result</c>. The
 /// panel reports sizes in megabytes, and a limit of zero or a non numeric limit means the account is not limited (see
-/// <see cref="CwpQuota"/>).
+/// <see cref="CwpQuota"/>). The domains in use are the entries of the domain list of the reply.
 /// </summary>
 internal static class CwpUsageReader
 {
@@ -40,11 +40,23 @@ internal static class CwpUsageReader
                 CwpQuota.Count(CwpJson.ReadWholeNumber(info, CwpWireFields.EmailAccountsUsed)),
                 CwpQuota.CountLimit(CwpJson.ReadWholeNumber(info, CwpWireFields.EmailAccounts)),
                 CwpQuota.Count(CwpJson.ReadWholeNumber(info, CwpWireFields.DatabasesUsed)),
-                CwpQuota.CountLimit(CwpJson.ReadWholeNumber(info, CwpWireFields.DatabasesMax)));
+                CwpQuota.CountLimit(CwpJson.ReadWholeNumber(info, CwpWireFields.DatabasesMax)),
+                CountDomains(result),
+                CwpQuota.CountLimit(CwpJson.ReadWholeNumber(info, CwpWireFields.AddonDomains)));
         }
         catch (JsonException)
         {
             return null;
         }
+    }
+
+    /// <summary>Counts the domains an account detail lists.</summary>
+    /// <param name="result">The <c>result</c> object of the reply.</param>
+    /// <returns>The number of entries of the domain list, or <see langword="null"/> when the reply holds no such list.</returns>
+    private static int? CountDomains(JsonElement result)
+    {
+        return result.TryGetProperty(CwpWireFields.Domains, out var domains) && domains.ValueKind == JsonValueKind.Array
+            ? domains.GetArrayLength()
+            : null;
     }
 }

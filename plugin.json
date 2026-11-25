@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "cwp",
   "name": "Control Web Panel",
-  "version": "1.3.4",
+  "version": "1.3.5",
   "author": "Innovayse",
   "description": "Hosting account provisioning on servers that run Control Web Panel (CWP): create, suspend, unsuspend, terminate, package and password changes, single sign on, account read, login details and package listing.",
   "type": "Provisioning",
@@ -52,6 +52,32 @@
       "default": "150",
       "min": 1,
       "max": 1000000
+    },
+    {
+      "key": "inode_limit",
+      "label": "setting.inodeLimit",
+      "type": "number",
+      "required": false,
+      "description": "setting.inodeLimit.help",
+      "default": "0",
+      "min": 0,
+      "max": 100000000
+    },
+    {
+      "key": "autossl_on_create",
+      "label": "setting.autosslOnCreate",
+      "type": "boolean",
+      "required": false,
+      "description": "setting.autosslOnCreate.help",
+      "default": "false"
+    },
+    {
+      "key": "backup_on_create",
+      "label": "setting.backupOnCreate",
+      "type": "boolean",
+      "required": false,
+      "description": "setting.backupOnCreate.help",
+      "default": "false"
     }
   ],
   "locales": {
@@ -61,7 +87,13 @@
       "setting.processLimit": "Process limit",
       "setting.processLimit.help": "The most processes a new account may run at once. Defaults to 40.",
       "setting.openFileLimit": "Open file limit",
-      "setting.openFileLimit.help": "The most files a new account may hold open at once. Defaults to 150."
+      "setting.openFileLimit.help": "The most files a new account may hold open at once. Defaults to 150.",
+      "setting.inodeLimit": "Inode limit",
+      "setting.inodeLimit.help": "The most files and directories a new account may hold. 0 means no limit. Defaults to 0.",
+      "setting.autosslOnCreate": "Free SSL on create",
+      "setting.autosslOnCreate.help": "Ask the panel for a free SSL certificate for the domain of a new account. The domain must already point to the server. Off by default.",
+      "setting.backupOnCreate": "Backup on create",
+      "setting.backupOnCreate.help": "Switch backup on for a new account. Off by default."
     },
     "ru": {
       "setting.userPanelPort": "Порт страницы входа",
@@ -69,7 +101,13 @@
       "setting.processLimit": "Лимит процессов",
       "setting.processLimit.help": "Наибольшее число процессов, которые новый аккаунт может запускать одновременно. По умолчанию 40.",
       "setting.openFileLimit": "Лимит открытых файлов",
-      "setting.openFileLimit.help": "Наибольшее число файлов, которые новый аккаунт может держать открытыми одновременно. По умолчанию 150."
+      "setting.openFileLimit.help": "Наибольшее число файлов, которые новый аккаунт может держать открытыми одновременно. По умолчанию 150.",
+      "setting.inodeLimit": "Лимит инодов",
+      "setting.inodeLimit.help": "Наибольшее число файлов и каталогов, которые может держать новый аккаунт. 0 означает без ограничений. По умолчанию 0.",
+      "setting.autosslOnCreate": "Бесплатный SSL при создании",
+      "setting.autosslOnCreate.help": "Запрашивать у панели бесплатный SSL-сертификат для домена нового аккаунта. Домен уже должен указывать на сервер. По умолчанию выключено.",
+      "setting.backupOnCreate": "Резервное копирование при создании",
+      "setting.backupOnCreate.help": "Включать резервное копирование для нового аккаунта. По умолчанию выключено."
     },
     "hy": {
       "setting.userPanelPort": "Մուտքի էջի պորտ",
@@ -77,7 +115,13 @@
       "setting.processLimit": "Գործընթացների սահման",
       "setting.processLimit.help": "Նոր հաշվի միաժամանակ աշխատող գործընթացների առավելագույն թիվը։ Լռելյայն՝ 40։",
       "setting.openFileLimit": "Բաց ֆայլերի սահման",
-      "setting.openFileLimit.help": "Նոր հաշվի միաժամանակ բաց պահվող ֆայլերի առավելագույն թիվը։ Լռելյայն՝ 150։"
+      "setting.openFileLimit.help": "Նոր հաշվի միաժամանակ բաց պահվող ֆայլերի առավելագույն թիվը։ Լռելյայն՝ 150։",
+      "setting.inodeLimit": "Ինոդների սահման",
+      "setting.inodeLimit.help": "Այն ֆայլերի և թղթապանակների առավելագույն թիվը, որ կարող է ունենալ նոր հաշիվը։ 0-ն նշանակում է առանց սահմանի։ Լռելյայն՝ 0։",
+      "setting.autosslOnCreate": "Անվճար SSL ստեղծելիս",
+      "setting.autosslOnCreate.help": "Վահանակից խնդրել անվճար SSL վկայական նոր հաշվի դոմենի համար։ Դոմենն արդեն պետք է ուղղված լինի սերվերին։ Լռելյայն՝ անջատված է։",
+      "setting.backupOnCreate": "Պահուստավորում ստեղծելիս",
+      "setting.backupOnCreate.help": "Նոր հաշվի համար միացնել պահուստավորումը։ Լռելյայն՝ անջատված է։"
     }
   }
 }

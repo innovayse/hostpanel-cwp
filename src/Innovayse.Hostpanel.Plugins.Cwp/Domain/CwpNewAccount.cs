@@ -13,6 +13,8 @@ namespace Innovayse.Hostpanel.Plugins.Cwp.Domain;
 /// <param name="ProcessLimit">The most processes the account may run at once.</param>
 /// <param name="OpenFileLimit">The most files the account may hold open at once.</param>
 /// <param name="ServerIp">The server address the account is bound to.</param>
+/// <param name="AutoSsl">Whether the panel is asked for a free SSL certificate for the domain.</param>
+/// <param name="Backup">Whether backup is switched on for the account.</param>
 public sealed record CwpNewAccount(
     string Domain,
     string Username,
@@ -22,7 +24,9 @@ public sealed record CwpNewAccount(
     int InodeLimit,
     int ProcessLimit,
     int OpenFileLimit,
-    string ServerIp)
+    string ServerIp,
+    bool AutoSsl,
+    bool Backup)
 {
     /// <summary>Prints the record without its secret member, so the generated <c>ToString</c> never reveals it.</summary>
     /// <param name="builder">The builder the generated <c>ToString</c> is assembling.</param>
@@ -38,6 +42,8 @@ public sealed record CwpNewAccount(
         builder.Append(", ProcessLimit = ").Append(ProcessLimit);
         builder.Append(", OpenFileLimit = ").Append(OpenFileLimit);
         builder.Append(", ServerIp = ").Append(ServerIp);
+        builder.Append(", AutoSsl = ").Append(AutoSsl);
+        builder.Append(", Backup = ").Append(Backup);
         return true;
     }
 }

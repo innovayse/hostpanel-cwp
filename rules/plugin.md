@@ -35,7 +35,7 @@ src/Innovayse.Hostpanel.Plugins.<Name>/
 ## Secrets and errors
 
 - A credential is never logged, never put in an exception message, never returned to the host and never present in a fixture that could work.
-- The panel's own sentence is never returned: it can carry a user name, a domain or an address. A refusal is a `PanelRefusalReason`. The one sentence that is logged is the panel's answer to a refused API key (HTTP 401 or 403, or an error reply about the key), shortened to a line of at most 120 characters with the key masked in every form (`CwpSecretMask`, an Infrastructure type), because it is what tells an operator the key was refused. A refused key is answered with `PanelRefusalReason.AccessDenied`.
+- The panel's own sentence is never returned: it can carry a user name, a domain or an address. A refusal is a `PanelRefusalReason`. The one sentence that is logged is the panel's answer to a refused API key (HTTP 401 or 403, or an error reply about the key), shortened to a line of at most 120 characters with the key masked in every form (`CwpSecretMask`, an Infrastructure type), because it is what tells an operator the key was refused. A refused key is answered with `PanelRefusalReason.AccessDenied`. The same shortened and masked sentence is logged when the panel issues no sign-in session for an account, because it is what tells an operator why the Open panel button failed (a missing account, a key without the Autologin permission); that answer is still a `PanelRefusalReason` or not found, never the sentence.
 - An exception message is a fixed phrase. It carries no panel text, request body or address.
 
 ## The package

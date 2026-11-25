@@ -18,7 +18,7 @@ public sealed class CwpProvisioningContractTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Ok), StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.ActiveAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.ActiveAccount));
 
         var first = await ProvisioningContract.AssertCreateIsIdempotentAsync(
             harness.Plugin, CwpSamples.CreateContext(), 3, CancellationToken.None);
@@ -33,7 +33,7 @@ public sealed class CwpProvisioningContractTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Ok), StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.SuspendedAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.SuspendedAccount));
 
         await ProvisioningContract.AssertSuspendIsIdempotentAsync(
             harness.Plugin, new PanelSuspendContext(CwpSamples.Server(), CwpSamples.Service(), "overdue"), 3, CancellationToken.None);
@@ -46,7 +46,7 @@ public sealed class CwpProvisioningContractTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Ok), StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.ActiveAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.ActiveAccount));
 
         await ProvisioningContract.AssertUnsuspendIsIdempotentAsync(harness.Plugin, CwpSamples.Account(), 3, CancellationToken.None);
     }
@@ -58,7 +58,7 @@ public sealed class CwpProvisioningContractTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Ok), StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.NoAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.NoAccount));
 
         await ProvisioningContract.AssertTerminateIsIdempotentAsync(
             harness.Plugin, new PanelTerminateContext(CwpSamples.Server(), CwpSamples.Service(), "cancelled"), 3, CancellationToken.None);
@@ -71,7 +71,7 @@ public sealed class CwpProvisioningContractTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Ok), StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.PremiumAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.PremiumAccount));
 
         await ProvisioningContract.AssertChangePackageIsIdempotentAsync(
             harness.Plugin,
@@ -103,6 +103,7 @@ public sealed class CwpProvisioningContractTests
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Refused));
         harness.Panel.Script(CwpEndpoints.UserSession, StubReply.Json(PanelBodies.Refused));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.NoAccount));
         harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.NoAccount));
 
         await ProvisioningContract.AssertUnknownAccountIsNotFoundAsync(
@@ -116,10 +117,10 @@ public sealed class CwpProvisioningContractTests
     {
         var harness = new CwpHarness();
         harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.Ok), StubReply.Json(PanelBodies.Refused));
-        harness.Panel.Script(CwpEndpoints.AccountDetail, StubReply.Json(PanelBodies.ActiveAccount));
+        harness.Panel.Script(CwpEndpoints.Account, "list", StubReply.Json(PanelBodies.ActiveAccount));
         harness.Panel.Script(CwpEndpoints.ChangePassword, StubReply.Json(PanelBodies.Refused));
         harness.Panel.Script(CwpEndpoints.UserSession, StubReply.Json(PanelBodies.Session));
-        harness.Panel.Script(CwpEndpoints.Packages, StubReply.Down());
+        harness.Panel.Script(CwpEndpoints.TestConnection, StubReply.Down());
         var context = CwpSamples.CreateContext();
 
         var created = await harness.Plugin.CreateAccountAsync(context, CancellationToken.None);

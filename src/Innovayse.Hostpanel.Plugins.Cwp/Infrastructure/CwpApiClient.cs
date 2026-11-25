@@ -31,6 +31,12 @@ internal sealed class CwpApiClient : ICwpApi
     /// <summary>How long one call may take, from the first byte sent to the last byte of the answer read.</summary>
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// How many hours a sign-in session stays valid. The panel counts the timer in hours and keeps a session for 15 hours when
+    /// none is sent, so one hour is the shortest it can be asked for. The link is handed to the client at once.
+    /// </summary>
+    private const int SessionTimerHours = 1;
+
     /// <summary>The host's transport; it hands out a fresh client for each call.</summary>
     private readonly IPanelTransport _transport;
 
@@ -70,6 +76,8 @@ internal sealed class CwpApiClient : ICwpApi
                 LimitNproc = account.ProcessLimit,
                 LimitNofile = account.OpenFileLimit,
                 ServerIps = account.ServerIp,
+                AutoSsl = account.AutoSsl,
+                Backup = account.Backup,
             },
             ct);
     }
@@ -129,20 +137,25 @@ internal sealed class CwpApiClient : ICwpApi
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// The user name is only a filter the panel may apply. The answer is searched for the account anyway, ignoring case, so a
+    /// panel that returns every account still gives the right one.
+    /// </remarks>
     public async Task<CwpAccountLookup> FindAccountAsync(CwpConnection connection, string username, CancellationToken ct)
     {
-        var reply = await PostAsync(
-            connection,
-            CwpEndpoints.AccountDetail,
-            new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.List, User = username },
-            ct);
-        if (reply.AccessRefused)
+        var answer = await ReadAccountListAsync(connection, username, ct);
+        if (answer.AccessDenied)
         {
-            // Already logged once by PostAsync, with the panel's message.
             return CwpAccountLookup.AccessDenied;
         }
 
-        var lookup = CwpAccountLookupReader.Read(reply.Body, username);
+        if (answer.Value is null)
+        {
+            return CwpAccountLookup.Unknown;
+        }
+
+        var account = answer.Value.FirstOrDefault(entry => string.Equals(entry.User, username, StringComparison.OrdinalIgnoreCase));
+        var lookup = account is null ? CwpAccountLookup.NotFound : CwpAccountLookup.Found(account);
 
         _logger.LogDebug("CWP account lookup answered {Outcome}.", lookup.Outcome);
         return lookup;
@@ -158,13 +171,17 @@ internal sealed class CwpApiClient : ICwpApi
         var reply = await PostAsync(
             connection,
             CwpEndpoints.UserSession,
-            new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.List, User = username },
+            new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.List, User = username, TimerHours = SessionTimerHours },
             ct);
         var answer = Read(reply, body => CwpSessionReader.ReadUrl(body, username));
         if (answer.Value is null && !answer.AccessDenied)
         {
-            // Only the size is logged: a session body holds live sign-in tokens, possibly for other accounts.
-            _logger.LogWarning("CWP issued no session for the account; body length {Length}.", reply.Body.Length);
+            // A session body holds live sign-in tokens, possibly for other accounts, so only its size is logged, with the sentence
+            // of an error reply, shortened and with the key masked: it is what tells an operator why no session was issued.
+            _logger.LogWarning(
+                "CWP issued no session for the account; body length {Length}: {PanelMessage}",
+                reply.Body.Length,
+                CwpReplyReader.ReadErrorExcerpt(reply.Body, connection.ApiKey));
         }
 
         return answer;
@@ -200,26 +217,15 @@ internal sealed class CwpApiClient : ICwpApi
     }
 
     /// <inheritdoc/>
-    public Task<CwpAnswer<IReadOnlyList<CwpAccountDetail>>> ListAccountsAsync(CwpConnection connection, CancellationToken ct)
+    public Task<CwpReplyKind> TestConnectionAsync(CwpConnection connection, CancellationToken ct)
     {
-        return ReadAccountListAsync(connection, null, ct);
+        return SendAsync(connection, CwpEndpoints.TestConnection, new CwpAccountForm { Key = connection.ApiKey }, ct);
     }
 
     /// <inheritdoc/>
-    /// <remarks>
-    /// The user name is only a filter the panel may apply. The answer is searched for the account anyway, ignoring case like
-    /// the account detail lookup does, so a panel that returns every account still gives the right one.
-    /// </remarks>
-    public async Task<CwpAnswer<CwpAccountLookup>> ReadAccountAsync(CwpConnection connection, string username, CancellationToken ct)
+    public Task<CwpAnswer<IReadOnlyList<CwpAccountDetail>>> ListAccountsAsync(CwpConnection connection, CancellationToken ct)
     {
-        var answer = await ReadAccountListAsync(connection, username, ct);
-        if (answer.Value is null)
-        {
-            return answer.AccessDenied ? CwpAnswer<CwpAccountLookup>.Denied : CwpAnswer<CwpAccountLookup>.Of(null);
-        }
-
-        var account = answer.Value.FirstOrDefault(entry => string.Equals(entry.User, username, StringComparison.OrdinalIgnoreCase));
-        return CwpAnswer<CwpAccountLookup>.Of(account is null ? CwpAccountLookup.NotFound : CwpAccountLookup.Found(account));
+        return ReadAccountListAsync(connection, null, ct);
     }
 
     /// <summary>Posts the account list call, optionally filtered to one user name, and reads the list.</summary>
@@ -283,7 +289,7 @@ internal sealed class CwpApiClient : ICwpApi
 
         var kind = CwpReplyReader.ReadKind(reply.Body);
 
-        _logger.LogDebug("CWP {Action} answered {Kind}.", form.Action, kind);
+        _logger.LogDebug("CWP {Path} answered {Kind}.", path, kind);
         return kind;
     }
 

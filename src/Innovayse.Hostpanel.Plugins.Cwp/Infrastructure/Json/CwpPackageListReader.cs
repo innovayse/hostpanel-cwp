@@ -47,7 +47,8 @@ internal static class CwpPackageListReader
                 CwpQuota.ByteLimit(CwpJson.ReadWholeNumber(entry, CwpWireFields.PackageDiskQuota)),
                 CwpQuota.ByteLimit(CwpJson.ReadWholeNumber(entry, CwpWireFields.BandwidthQuota)),
                 CwpQuota.CountLimit(CwpJson.ReadWholeNumber(entry, CwpWireFields.EmailAccounts)),
-                CwpQuota.CountLimit(CwpJson.ReadWholeNumber(entry, CwpWireFields.PackageDatabases))));
+                CwpQuota.CountLimit(CwpJson.ReadWholeNumber(entry, CwpWireFields.PackageDatabases)),
+                CwpQuota.CountLimit(CwpJson.ReadWholeNumber(entry, CwpWireFields.AddonDomains))));
         }
 
         return packages;

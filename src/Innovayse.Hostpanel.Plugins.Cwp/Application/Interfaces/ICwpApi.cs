@@ -66,15 +66,20 @@ public interface ICwpApi
     /// <exception cref="InvalidOperationException">The answer was empty or was not the panel's API.</exception>
     Task<CwpReplyKind> ChangePackageAsync(CwpConnection connection, string username, string package, CancellationToken ct);
 
-    /// <summary>Asks the panel whether an account exists and in what state. Read only.</summary>
+    /// <summary>
+    /// Asks the panel whether an account exists and in what state: the account list filtered to one user name, searched for
+    /// that account. The list is the one call that names the user, the domain, the package, the state and the server address
+    /// of an account. Read only.
+    /// </summary>
     /// <param name="connection">Where and how to reach the panel.</param>
     /// <param name="username">The user name of the account.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// The account when the panel reports it, "not found" when the panel answers successfully without it, "access denied" when
-    /// the panel refuses the API key, and "unknown" for any answer that cannot be relied on.
+    /// The account when the list holds it, "not found" when the list answers successfully without it, "access denied" when
+    /// the panel refuses the API key, and "unknown" when the panel refused the call for another reason.
     /// </returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
+    /// <exception cref="InvalidOperationException">The answer was empty, was not the panel's API or held no list.</exception>
     Task<CwpAccountLookup> FindAccountAsync(CwpConnection connection, string username, CancellationToken ct);
 
     /// <summary>Asks the panel for a time limited sign-in address for an account.</summary>
@@ -112,18 +117,11 @@ public interface ICwpApi
     /// <exception cref="InvalidOperationException">The answer was empty, was not the panel's API or held no list.</exception>
     Task<CwpAnswer<IReadOnlyList<CwpAccountDetail>>> ListAccountsAsync(CwpConnection connection, CancellationToken ct);
 
-    /// <summary>
-    /// Asks the panel for the account list filtered to one user name and picks that account, with the server address the
-    /// list carries and the account detail does not. Read only.
-    /// </summary>
+    /// <summary>Asks the panel to check that the API key is accepted from the caller's address. Takes no action and needs no permission on the key.</summary>
     /// <param name="connection">Where and how to reach the panel.</param>
-    /// <param name="username">The user name of the account.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>
-    /// The account when the list holds it, "not found" when the list answers successfully without it, nothing when the
-    /// panel refused the call, or a refusal of the API key.
-    /// </returns>
+    /// <returns>Whether the panel accepted, refused, or refused the API key itself.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
-    /// <exception cref="InvalidOperationException">The answer was empty, was not the panel's API or held no list.</exception>
-    Task<CwpAnswer<CwpAccountLookup>> ReadAccountAsync(CwpConnection connection, string username, CancellationToken ct);
+    /// <exception cref="InvalidOperationException">The answer was empty or was not the panel's API.</exception>
+    Task<CwpReplyKind> TestConnectionAsync(CwpConnection connection, CancellationToken ct);
 }

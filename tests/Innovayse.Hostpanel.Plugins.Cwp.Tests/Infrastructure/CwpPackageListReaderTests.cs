@@ -17,6 +17,8 @@ public sealed class CwpPackageListReaderTests
         packages[0].BandwidthLimitBytes.Should().Be(100000L * 1024 * 1024);
         packages[0].MailboxesLimit.Should().Be(10);
         packages[0].DatabasesLimit.Should().Be(5);
+        packages[0].DomainsLimit.Should().Be(3);
+        packages[1].DomainsLimit.Should().BeNull("zero is no limit");
         packages[1].DiskLimitBytes.Should().BeNull();
         packages[1].BandwidthLimitBytes.Should().BeNull();
         packages[1].MailboxesLimit.Should().BeNull();
