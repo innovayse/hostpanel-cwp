@@ -39,8 +39,9 @@ internal static class CwpAccountListReader
 
         using var document = JsonDocument.Parse(raw);
 
-        // The panel documents the list and no empty reply, and a server with no accounts answers its sentence in place of the
-        // list. Only a sentence, a null or no member at all is read as "no accounts": an object or a number is not something
+        // A server with no accounts answers its sentence in place of the list (the documented one is "no records exist"),
+        // so any sentence is read as no accounts here; <see cref="IsRecognised"/> is what tells the
+        // documented reply from the rest. Only a sentence, a null or no member at all is read as "no accounts": an object or a number is not something
         // the panel is known to send, and reading it as an empty list could let a terminate call count an account as gone.
         if (!document.RootElement.TryGetProperty(CwpWireFields.Message, out var payload) || payload.ValueKind is JsonValueKind.Null or JsonValueKind.String)
         {

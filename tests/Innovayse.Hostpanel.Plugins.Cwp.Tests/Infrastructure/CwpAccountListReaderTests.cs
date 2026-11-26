@@ -97,6 +97,8 @@ public sealed class CwpAccountListReaderTests
     [InlineData(PanelBodies.NoRecords, true)]
     [InlineData("""{"status":"OK","msj":" No Records Exist "}""", true)]
     [InlineData(PanelBodies.NoAccountsSentence, false)]
+    [InlineData("""{"status":"OK","msj":""}""", false)]
+    [InlineData("""{"status":"OK","msj":null}""", false)]
     [InlineData(PanelBodies.Refused, false)]
     [InlineData("""{"status":"OK"}""", false)]
     [InlineData("[1,2]", false)]
