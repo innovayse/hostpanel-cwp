@@ -63,6 +63,7 @@ public sealed class CwpAccountListReaderTests
     /// <summary>A panel with no accounts answers an accepted reply with a sentence, a null or nothing where the list belongs: that is an empty list.</summary>
     /// <param name="body">The response body.</param>
     [Theory]
+    [InlineData(PanelBodies.NoRecords)]
     [InlineData(PanelBodies.NoAccountsSentence)]
     [InlineData("""{"status":"OK","msj":""}""")]
     [InlineData("""{"status":"OK","msj":null}""")]
@@ -87,20 +88,24 @@ public sealed class CwpAccountListReaderTests
         act.Should().Throw<InvalidOperationException>();
     }
 
-    /// <summary>Only an object with a list under <c>msj</c> is the list itself.</summary>
+    /// <summary>Only an object with a list, or the documented empty sentence, under <c>msj</c> is a reply the panel documents.</summary>
     /// <param name="body">The response body.</param>
-    /// <param name="expected">Whether the body is the list.</param>
+    /// <param name="expected">Whether the body is a documented reply.</param>
     [Theory]
     [InlineData(PanelBodies.AccountList, true)]
     [InlineData(PanelBodies.NoAccount, true)]
+    [InlineData(PanelBodies.NoRecords, true)]
+    [InlineData("""{"status":"OK","msj":" No Records Exist "}""", true)]
     [InlineData(PanelBodies.NoAccountsSentence, false)]
+    [InlineData("""{"status":"OK","msj":""}""", false)]
+    [InlineData("""{"status":"OK","msj":null}""", false)]
     [InlineData(PanelBodies.Refused, false)]
     [InlineData("""{"status":"OK"}""", false)]
     [InlineData("[1,2]", false)]
     [InlineData("<html>not json</html>", false)]
     [InlineData("", false)]
-    public void IsList_Body_IsTrueOnlyForTheList(string body, bool expected)
+    public void IsRecognised_Body_IsTrueOnlyForTheDocumentedReplies(string body, bool expected)
     {
-        CwpAccountListReader.IsList(body).Should().Be(expected);
+        CwpAccountListReader.IsRecognised(body).Should().Be(expected);
     }
 }

@@ -11,12 +11,17 @@ namespace Innovayse.Hostpanel.Plugins.Cwp.Infrastructure.Json;
 /// Reads the reply to the account list call: a list of account entries under <c>msj</c>. An entry without a user name is
 /// skipped, because an account the plugin cannot name is one the host cannot refer to. The server address is read only when
 /// it is an IP address, so a placeholder word is never passed on as one. A server that holds no account answers an accepted
-/// reply with a sentence, or nothing, where the list would be; that is an empty list, not an unreadable one.
+/// reply with a sentence, or nothing, where the list would be; that is an empty list, not an unreadable one. The panel
+/// documents one such sentence, <c>no records exist</c>, which is the normal answer of an empty server; any other sentence
+/// is read as an empty list too but is not recognised, so the caller can report it.
 /// </summary>
 internal static class CwpAccountListReader
 {
     /// <summary>The state text the panel uses for a suspended account.</summary>
     private const string SuspendedState = "suspended";
+
+    /// <summary>The sentence the panel documents for a server that holds no account, compared ignoring case.</summary>
+    private const string NoRecordsSentence = "no records exist";
 
     /// <summary>The fixed phrase for a body that is not the panel's list; the body itself is never repeated.</summary>
     private const string NotAList = "The panel answered something that is not its account list.";
@@ -34,8 +39,9 @@ internal static class CwpAccountListReader
 
         using var document = JsonDocument.Parse(raw);
 
-        // The panel documents the list and no empty reply, and a server with no accounts answers its sentence in place of the
-        // list. Only a sentence, a null or no member at all is read as "no accounts": an object or a number is not something
+        // A server with no accounts answers its sentence in place of the list (the documented one is "no records exist"),
+        // so any sentence is read as no accounts here; <see cref="IsRecognised"/> is what tells the
+        // documented reply from the rest. Only a sentence, a null or no member at all is read as "no accounts": an object or a number is not something
         // the panel is known to send, and reading it as an empty list could let a terminate call count an account as gone.
         if (!document.RootElement.TryGetProperty(CwpWireFields.Message, out var payload) || payload.ValueKind is JsonValueKind.Null or JsonValueKind.String)
         {
@@ -70,17 +76,25 @@ internal static class CwpAccountListReader
         return accounts;
     }
 
-    /// <summary>Tells whether a reply holds the account list itself, so a reply that does not can be reported to an operator.</summary>
+    /// <summary>
+    /// Tells whether a reply is one the panel documents for the account list: the list itself, or the sentence of a server that
+    /// holds no account. Any other reply is not recognised, so a caller can report it to an operator.
+    /// </summary>
     /// <param name="raw">The response body.</param>
-    /// <returns><see langword="true"/> when the body is a JSON object with a list under <c>msj</c>.</returns>
-    public static bool IsList(string raw)
+    /// <returns>
+    /// <see langword="true"/> when the body is a JSON object with a list under <c>msj</c>, or with the documented
+    /// <c>no records exist</c> sentence there.
+    /// </returns>
+    public static bool IsRecognised(string raw)
     {
         try
         {
             using var document = JsonDocument.Parse(raw);
             return document.RootElement.ValueKind == JsonValueKind.Object
                 && document.RootElement.TryGetProperty(CwpWireFields.Message, out var payload)
-                && payload.ValueKind == JsonValueKind.Array;
+                && (payload.ValueKind == JsonValueKind.Array
+                    || (payload.ValueKind == JsonValueKind.String
+                        && string.Equals(payload.GetString()?.Trim(), NoRecordsSentence, StringComparison.OrdinalIgnoreCase)));
         }
         catch (JsonException)
         {

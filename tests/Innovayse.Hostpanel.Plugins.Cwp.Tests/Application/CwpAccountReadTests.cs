@@ -128,6 +128,20 @@ public sealed class CwpAccountReadTests
         harness.Panel.Requests.Should().BeEmpty();
     }
 
+    /// <summary>A panel that holds no account and answers its documented sentence holds no such account: not found, and nothing is logged as a warning.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task GetAccount_PanelAnswersTheDocumentedEmptyReply_ReturnsNotFoundWithoutAWarning()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.NoRecords));
+
+        var result = await harness.Plugin.GetAccountAsync(CwpSamples.Account(), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
+        harness.Log.Warnings.Should().BeEmpty();
+    }
+
     /// <summary>A panel that holds no account and answers its sentence in place of the list holds no such account: not found, and the sentence is logged with the key masked.</summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
@@ -140,6 +154,7 @@ public sealed class CwpAccountReadTests
 
         result.Outcome.Should().Be(PanelOperationOutcome.NotFound);
         harness.Log.Messages.Should().ContainSingle(message => message.Contains("not a list") && message.Contains("No accounts on this server for key [key]"));
+        harness.Log.Warnings.Should().ContainSingle(message => message.Contains("not a list"));
         harness.Log.Messages.Should().NotContain(message => message.Contains(CwpSamples.ApiKey));
     }
 
