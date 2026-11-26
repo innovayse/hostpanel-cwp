@@ -32,7 +32,27 @@ public sealed class CwpConnectionTestTests
     }
 
     /// <summary>
-    /// A panel that holds no account answers a sentence in place of the list: it is connected with zero accounts, not an
+    /// A panel that holds no account and answers its documented sentence is connected with zero accounts, and nothing is logged
+    /// as a warning: an empty server is normal.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task TestConnection_PanelAnswersTheDocumentedEmptyReply_IsConnectedWithZeroAccountsWithoutAWarning()
+    {
+        var harness = new CwpHarness();
+        harness.Panel.Script(CwpEndpoints.TestConnection, StubReply.Json(PanelBodies.ConnectionOk));
+        harness.Panel.Script(CwpEndpoints.Account, StubReply.Json(PanelBodies.NoRecords));
+
+        var result = await ProvisioningContract.AssertTestConnectionAnswersAsync(
+            harness.Plugin, new PanelTestConnectionContext(CwpSamples.Server()), CancellationToken.None);
+
+        result.Outcome.Should().Be(PanelConnectionOutcome.Connected);
+        result.AccountCount.Should().Be(0);
+        harness.Log.Warnings.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// A panel that holds no account and answers a sentence the panel does not document is connected with zero accounts, not an
     /// unknown count, and the sentence is logged with the key masked.
     /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
@@ -49,6 +69,7 @@ public sealed class CwpConnectionTestTests
         result.Outcome.Should().Be(PanelConnectionOutcome.Connected);
         result.AccountCount.Should().Be(0);
         harness.Log.Messages.Should().ContainSingle(message => message.Contains("not a list") && message.Contains("No accounts on this server for key [key]"));
+        harness.Log.Warnings.Should().ContainSingle(message => message.Contains("not a list"));
         harness.Log.Messages.Should().NotContain(message => message.Contains(CwpSamples.ApiKey));
     }
 

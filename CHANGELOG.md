@@ -6,6 +6,16 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.7]
+
+### Fixed
+
+- A server that holds no account no longer writes a warning to the log. The panel answers the account list call of an empty server with the documented sentence `no records exist`, which the plugin already read as an empty list but still logged as an answer that is not a list. The plugin now recognises that sentence as a normal empty list and logs nothing at warning level for it. The account list reader is the one place that decides what is a list, so the connection test and the account lookups agree.
+
+### Changed
+
+- Only an account list answer the panel does not document (any other sentence, an object, a number or a page in place of the list) is logged as a warning, with the panel's short sentence (at most 120 characters, on one line, with the key masked) and the size of the body, as before.
+
 ## [1.3.6]
 
 ### Fixed

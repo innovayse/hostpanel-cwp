@@ -12,6 +12,9 @@ public sealed class CapturingLogger : ILogger
     /// <summary>Gets every message formatted through <see cref="Log{TState}"/>, in order.</summary>
     public List<string> Messages { get; } = [];
 
+    /// <summary>Gets the formatted messages written at <see cref="LogLevel.Warning"/> or above, in order.</summary>
+    public List<string> Warnings { get; } = [];
+
     /// <summary>Gets every scope state's string form passed to <see cref="BeginScope{TState}"/>, in order.</summary>
     public List<string> Scopes { get; } = [];
 
@@ -31,7 +34,13 @@ public sealed class CapturingLogger : ILogger
         LogLevel logLevel, EventId eventId, TState state, Exception? exception,
         Func<TState, Exception?, string> formatter)
     {
-        Messages.Add(formatter(state, exception));
+        var message = formatter(state, exception);
+        Messages.Add(message);
+        if (logLevel >= LogLevel.Warning)
+        {
+            Warnings.Add(message);
+        }
+
         if (exception is not null)
         {
             // The exception's own message/ToString() is a distinct channel a credential could

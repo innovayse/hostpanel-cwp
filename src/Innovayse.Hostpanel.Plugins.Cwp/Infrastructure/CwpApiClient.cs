@@ -248,10 +248,11 @@ internal sealed class CwpApiClient : ICwpApi
             new CwpAccountForm { Key = connection.ApiKey, Action = CwpAction.List, User = username },
             ct);
 
-        if (!reply.AccessRefused && !CwpAccountListReader.IsList(reply.Body))
+        if (!reply.AccessRefused && !CwpAccountListReader.IsRecognised(reply.Body))
         {
             // Logged before the body is read, so a reply that cannot be read at all is explained too: the panel's sentence, short
-            // and with the key masked, is what tells an operator what the panel sent in place of the list.
+            // and with the key masked, is what tells an operator what the panel sent in place of the list. The documented empty
+            // reply is recognised by the reader and never gets here, because an empty server is normal and not a warning.
             _logger.LogWarning(
                 "CWP answered the account list with something that is not a list; body length {Length}: {PanelMessage}",
                 reply.Body.Length,

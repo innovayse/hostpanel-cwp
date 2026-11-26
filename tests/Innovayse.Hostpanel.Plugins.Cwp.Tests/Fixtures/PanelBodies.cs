@@ -18,8 +18,11 @@ public static class PanelBodies
     /// <summary>An account list that holds no matching account.</summary>
     public const string NoAccount = """{"status":"OK","msj":[]}""";
 
+    /// <summary>The documented answer of a panel that holds no account: an accepted reply with the sentence <c>no records exist</c>.</summary>
+    public const string NoRecords = """{"status":"OK","msj":"no records exist"}""";
+
     /// <summary>
-    /// What a panel that holds no account answers the account list with: an accepted reply with a sentence where the list belongs.
+    /// A sentence the panel does not document, in place of the account list: an accepted reply with a sentence where the list belongs.
     /// The sentence names the key on purpose: it must be masked in the log.
     /// </summary>
     public const string NoAccountsSentence = """{"status":"OK","msj":"No accounts on this server for key test-api-key-0001"}""";
