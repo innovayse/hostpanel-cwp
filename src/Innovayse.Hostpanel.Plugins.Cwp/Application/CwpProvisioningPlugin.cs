@@ -510,6 +510,12 @@ public sealed class CwpProvisioningPlugin :
 
             var reply = await _api.TestConnectionAsync(connection, ct);
 
+            // An address that answers something that is not the panel's API is not the panel; the client already logged the answer.
+            if (reply == CwpReplyKind.Unreadable)
+            {
+                return PanelConnectionTestResult.Failed(PanelConnectionOutcome.Unreachable);
+            }
+
             // The panel has no version call, so a connected test reports no version. The count is the length of the account
             // list, left out when the key may not read it or the panel answers it with something that is not a list: the key
             // was already accepted by the test call, so the list cannot turn the test into a failure.

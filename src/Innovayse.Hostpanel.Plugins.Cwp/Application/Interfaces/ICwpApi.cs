@@ -14,36 +14,36 @@ public interface ICwpApi
     /// <param name="connection">Where and how to reach the panel.</param>
     /// <param name="account">The account to create.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Whether the panel accepted, refused, said the user does not exist, or refused the API key itself.</returns>
+    /// <returns>Whether the panel accepted, refused, said the user does not exist, refused the API key itself, or answered without a verdict.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
-    /// <exception cref="InvalidOperationException">The answer was empty or was not the panel's API.</exception>
+    /// <exception cref="InvalidOperationException">The answer came from another host or was over the limit.</exception>
     Task<CwpReplyKind> CreateAccountAsync(CwpConnection connection, CwpNewAccount account, CancellationToken ct);
 
     /// <summary>Asks the panel to suspend an account.</summary>
     /// <param name="connection">Where and how to reach the panel.</param>
     /// <param name="username">The user name of the account.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Whether the panel accepted, refused, said the user does not exist, or refused the API key itself.</returns>
+    /// <returns>Whether the panel accepted, refused, said the user does not exist, refused the API key itself, or answered without a verdict.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
-    /// <exception cref="InvalidOperationException">The answer was empty or was not the panel's API.</exception>
+    /// <exception cref="InvalidOperationException">The answer came from another host or was over the limit.</exception>
     Task<CwpReplyKind> SuspendAccountAsync(CwpConnection connection, string username, CancellationToken ct);
 
     /// <summary>Asks the panel to re-activate a suspended account.</summary>
     /// <param name="connection">Where and how to reach the panel.</param>
     /// <param name="username">The user name of the account.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Whether the panel accepted, refused, said the user does not exist, or refused the API key itself.</returns>
+    /// <returns>Whether the panel accepted, refused, said the user does not exist, refused the API key itself, or answered without a verdict.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
-    /// <exception cref="InvalidOperationException">The answer was empty or was not the panel's API.</exception>
+    /// <exception cref="InvalidOperationException">The answer came from another host or was over the limit.</exception>
     Task<CwpReplyKind> UnsuspendAccountAsync(CwpConnection connection, string username, CancellationToken ct);
 
     /// <summary>Asks the panel to delete an account and its data.</summary>
     /// <param name="connection">Where and how to reach the panel.</param>
     /// <param name="username">The user name of the account.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Whether the panel accepted, refused, said the user does not exist, or refused the API key itself.</returns>
+    /// <returns>Whether the panel accepted, refused, said the user does not exist, refused the API key itself, or answered without a verdict.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
-    /// <exception cref="InvalidOperationException">The answer was empty or was not the panel's API.</exception>
+    /// <exception cref="InvalidOperationException">The answer came from another host or was over the limit.</exception>
     Task<CwpReplyKind> TerminateAccountAsync(CwpConnection connection, string username, CancellationToken ct);
 
     /// <summary>Asks the panel to set the password of an account.</summary>
@@ -51,9 +51,9 @@ public interface ICwpApi
     /// <param name="username">The user name of the account.</param>
     /// <param name="newPassword">The new password. Secret.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Whether the panel accepted, refused, said the user does not exist, or refused the API key itself.</returns>
+    /// <returns>Whether the panel accepted, refused, said the user does not exist, refused the API key itself, or answered without a verdict.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
-    /// <exception cref="InvalidOperationException">The answer was empty or was not the panel's API.</exception>
+    /// <exception cref="InvalidOperationException">The answer came from another host or was over the limit.</exception>
     Task<CwpReplyKind> ChangePasswordAsync(CwpConnection connection, string username, string newPassword, CancellationToken ct);
 
     /// <summary>Asks the panel to move an account to another package.</summary>
@@ -61,9 +61,9 @@ public interface ICwpApi
     /// <param name="username">The user name of the account.</param>
     /// <param name="package">The new package name.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Whether the panel accepted, refused, said the user does not exist, or refused the API key itself.</returns>
+    /// <returns>Whether the panel accepted, refused, said the user does not exist, refused the API key itself, or answered without a verdict.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
-    /// <exception cref="InvalidOperationException">The answer was empty or was not the panel's API.</exception>
+    /// <exception cref="InvalidOperationException">The answer came from another host or was over the limit.</exception>
     Task<CwpReplyKind> ChangePackageAsync(CwpConnection connection, string username, string package, CancellationToken ct);
 
     /// <summary>
@@ -120,8 +120,8 @@ public interface ICwpApi
     /// <summary>Asks the panel to check that the API key is accepted from the caller's address. Takes no action and needs no permission on the key.</summary>
     /// <param name="connection">Where and how to reach the panel.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Whether the panel accepted, refused, said the user does not exist, or refused the API key itself.</returns>
+    /// <returns>Whether the panel accepted, refused, said the user does not exist, refused the API key itself, or answered without a verdict.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
-    /// <exception cref="InvalidOperationException">The answer was empty or was not the panel's API.</exception>
+    /// <exception cref="InvalidOperationException">The answer came from another host or was over the limit.</exception>
     Task<CwpReplyKind> TestConnectionAsync(CwpConnection connection, CancellationToken ct);
 }
