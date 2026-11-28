@@ -6,6 +6,16 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.8]
+
+### Fixed
+
+- Terminate no longer ends in an error when the panel deleted the account. The panel runs a delete to the end before it answers, and its answer to a delete is not always one the plugin can read as a verdict (an empty body, text that is not JSON, or JSON without a status). The plugin threw for such an answer, so the host reported a gateway error and kept the service as active although the account was gone. An answer without a verdict is now settled like a refusal: the plugin reads the account, an account that is gone counts as deleted, and an account that is still there is refused with the reason `Other`. The same applies to suspend, unsuspend, package change, password change and create.
+
+### Changed
+
+- A refusal of an account action, and an answer without a verdict, are logged as a warning with the panel's short sentence (at most 120 characters, on one line, with the key masked) and, for an answer without a verdict, the size of the body. The host hides what a plugin throws, so this is what tells an operator why a call failed.
+
 ## [1.3.7]
 
 ### Fixed

@@ -20,8 +20,8 @@ namespace Innovayse.Hostpanel.Plugins.Cwp.Infrastructure;
 /// </summary>
 /// <remarks>
 /// Logs carry action names and sizes only. The panel's own sentence and the request addresses can echo account data, so
-/// neither is written to a log. The one exception is a refusal of the API key: its sentence says why the key was refused,
-/// and it is logged shortened and with the key masked.
+/// neither is written to a log. The exceptions are a refusal of the API key and an account action that is refused or answered
+/// without a verdict: the sentence says why, and it is logged shortened and with the key masked.
 /// </remarks>
 internal sealed class CwpApiClient : ICwpApi
 {
@@ -309,9 +309,36 @@ internal sealed class CwpApiClient : ICwpApi
             return CwpReplyKind.AccessDenied;
         }
 
-        var kind = reply.AccountMissing ? CwpReplyKind.AccountMissing : CwpReplyReader.ReadKind(reply.Body);
+        CwpReplyKind kind;
+        try
+        {
+            kind = reply.AccountMissing ? CwpReplyKind.AccountMissing : CwpReplyReader.ReadKind(reply.Body);
+        }
+        catch (InvalidOperationException)
+        {
+            // The panel runs the action before it answers, and a delete answers in no form the plugin knows even though it
+            // did the work. The caller settles such an answer against what the panel holds, so it is not a fault here; the
+            // size and the panel's sentence, when it sent one, tell an operator what came instead of a verdict.
+            _logger.LogWarning(
+                "CWP {Path} answered without a verdict; body length {Length}: {PanelMessage}",
+                path,
+                reply.Body.Length,
+                CwpReplyReader.ReadSentenceExcerpt(reply.Body, connection.ApiKey));
+            return CwpReplyKind.Unreadable;
+        }
 
-        _logger.LogDebug("CWP {Path} answered {Kind}.", path, kind);
+        if (kind == CwpReplyKind.Refused)
+        {
+            _logger.LogWarning(
+                "CWP {Path} was refused: {PanelMessage}",
+                path,
+                CwpReplyReader.ReadSentenceExcerpt(reply.Body, connection.ApiKey));
+        }
+        else
+        {
+            _logger.LogDebug("CWP {Path} answered {Kind}.", path, kind);
+        }
+
         return kind;
     }
 
