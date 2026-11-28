@@ -14,7 +14,7 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Changed
 
-- A refusal of an account action, and an answer without a verdict, are logged as a warning with the panel's short sentence (at most 120 characters, on one line, with the key masked) and, for an answer without a verdict, the size of the body. The host hides what a plugin throws, so this is what tells an operator why a call failed.
+- An answer without a verdict is logged as a warning with the size of the body and the panel's short sentence, when it sent one (at most 120 characters, on one line, with the key masked). The host hides what a plugin throws, so this is what tells an operator why a call failed.
 
 ## [1.3.7]
 

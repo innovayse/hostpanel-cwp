@@ -20,8 +20,8 @@ namespace Innovayse.Hostpanel.Plugins.Cwp.Infrastructure;
 /// </summary>
 /// <remarks>
 /// Logs carry action names and sizes only. The panel's own sentence and the request addresses can echo account data, so
-/// neither is written to a log. The exceptions are a refusal of the API key and an account action that is refused or answered
-/// without a verdict: the sentence says why, and it is logged shortened and with the key masked.
+/// neither is written to a log. The exceptions are a refusal of the API key and an account action answered without a
+/// verdict: the sentence says why, and it is logged shortened and with the key masked.
 /// </remarks>
 internal sealed class CwpApiClient : ICwpApi
 {
@@ -327,18 +327,7 @@ internal sealed class CwpApiClient : ICwpApi
             return CwpReplyKind.Unreadable;
         }
 
-        if (kind == CwpReplyKind.Refused)
-        {
-            _logger.LogWarning(
-                "CWP {Path} was refused: {PanelMessage}",
-                path,
-                CwpReplyReader.ReadSentenceExcerpt(reply.Body, connection.ApiKey));
-        }
-        else
-        {
-            _logger.LogDebug("CWP {Path} answered {Kind}.", path, kind);
-        }
-
+        _logger.LogDebug("CWP {Path} answered {Kind}.", path, kind);
         return kind;
     }
 

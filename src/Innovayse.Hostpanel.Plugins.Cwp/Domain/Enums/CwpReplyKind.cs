@@ -6,7 +6,7 @@ public enum CwpReplyKind
     /// <summary>The panel answered with the status that means success.</summary>
     Accepted = 1,
 
-    /// <summary>The panel answered with any other status: it refused. Its own sentence is only logged, shortened.</summary>
+    /// <summary>The panel answered with any other status: it refused. Its own sentence is never kept.</summary>
     Refused = 2,
 
     /// <summary>
