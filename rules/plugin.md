@@ -38,6 +38,8 @@ src/Innovayse.Hostpanel.Plugins.<Name>/
 - The panel's own sentence is never returned: it can carry a user name, a domain or an address. A refusal is a `PanelRefusalReason`. The one sentence that is logged is the panel's answer to a refused API key (HTTP 401 or 403, or an error reply about the key), shortened to a line of at most 120 characters with the key masked in every form (`CwpSecretMask`, an Infrastructure type), because it is what tells an operator the key was refused. A refused key is answered with `PanelRefusalReason.AccessDenied`. The same shortened and masked sentence is logged when the panel issues no sign-in session for an account, because it is what tells an operator why the Open panel button failed (a missing account, a key without the Autologin permission); that answer is still a `PanelRefusalReason` or not found, never the sentence.
 - An exception message is a fixed phrase. It carries no panel text, request body or address.
 
+- `minHostVersion` is the first host release that ships the pinned SDK (SDK 3.19.0 is first shipped by host 0.12.0); it is a host version, never an SDK version. `sdkPackageVersion` names the pinned package (3.19.0) and equals the pin in `Directory.Packages.props`.
+
 ## The package
 
 A package is a folder with exactly these entries: the plugin assembly, `plugin.json`, `CHANGELOG.md` (the marketplace reads the release notes of the version from it), `screenshots/` (the images the marketplace shows), `agent/` (the SSH key agent profile and helpers that `sshAgentProfile` names), `assets/icon.png` (the icon `plugin.json` names, the official PNG mark of the vendor, at most 256 KiB) and `LICENSE`. `scripts/package.sh <folder>` stages it from a Release build. Never copy the whole build output.
