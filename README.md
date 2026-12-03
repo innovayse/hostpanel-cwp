@@ -3,7 +3,7 @@
 [Hostpanel](https://github.com/innovayse/hostpanel) |
 [Documentation](https://hostpanel.innovayse.com/docs/)
 
-Owned and published by Innovayse. Hosting account provisioning on servers that run [Control Web Panel](https://control-webpanel.com) (CWP), for [Hostpanel](https://github.com/innovayse/hostpanel), as an installable provisioning plugin. It is built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.16.0) and does not reference the host.
+Owned and published by Innovayse. Hosting account provisioning on servers that run [Control Web Panel](https://control-webpanel.com) (CWP), for [Hostpanel](https://github.com/innovayse/hostpanel), as an installable provisioning plugin. It is built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.19.0) and does not reference the host.
 
 ## What it does
 
@@ -148,7 +148,7 @@ On a CWP server the account check (`agent/helpers/account-check`) still decides 
 
 ## Host version
 
-`minHostVersion` in `plugin.json` is `0.10.0`, the first host version that knows the capability `provisioningPanelAccount` and the plugin SSH key agent profile named by `sshAgentProfile`. A host older than that refuses the package at install by its host version range, so the plugin never runs half supported. Host 0.10.0 is also the first host release that ships `Hostpanel.Sdk` 3.16.0, the version this plugin is built against: the host refuses a plugin built on a newer SDK than it ships, so `minHostVersion` may not be lower.
+`minHostVersion` in `plugin.json` is `0.12.0`. Host 0.10.0 is the first host version that knows the capability `provisioningPanelAccount` and the plugin SSH key agent profile named by `sshAgentProfile`. A host older than that refuses the package at install by its host version range, so the plugin never runs half supported. Host 0.12.0 is the first host release that ships `Hostpanel.Sdk` 3.19.0, the version this plugin is built against: the host refuses a plugin built on a newer SDK than it ships, so `minHostVersion` may not be lower. `sdkPackageVersion` in `plugin.json` names that pinned package, 3.19.0.
 
 ## Develop
 
