@@ -1,0 +1,4 @@
+# gitleaks false positives, reviewed: test fixtures with synthetic or documented sample values, PEM marker strings, format samples and character alphabets. No live credential.
+8de4e11429142c36510e8a42fcc6701c9ec484de:tests/Innovayse.Hostpanel.Plugins.Cwp.Tests/Infrastructure/CwpSecretMaskTests.cs:generic-api-key:29
+a6562a8d444127f03f43d066bf0fe28ebf75dc25:tests/agent/test_helpers.py:generic-api-key:19
+f8ba58e5950683f0e9273a6376b89fa71f277b6f:tests/Innovayse.Hostpanel.Plugins.Cwp.Tests/Infrastructure/CwpSecretMaskTests.cs:generic-api-key:29
