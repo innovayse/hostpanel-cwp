@@ -49,7 +49,7 @@ A package is a folder with exactly these entries: the plugin assembly, `plugin.j
 - `plugin.json` names the profile with `sshAgentProfile` (`cwp`). Only a plugin that lists `provisioningPanel` may, and `generic-linux` is the host's own and is never named.
 - The package carries the profile at `agent/profile.conf` and one file per helper directly in `agent/helpers`. The profile sets only keys the agent defines, has `provider` equal to the profile id, leaves `binding` empty and keeps `account_check_command` and `helper_dir` in the agent's standard libexec directory. `AgentPackageTests` runs the host's `PluginAgentPackageChecker` over these files.
 - Helpers are shell scripts for Linux: LF line endings (`.gitattributes` pins them) and the executable bit, which `scripts/package.sh` keeps with `cp -p`. A helper reads no setting of the plugin, and `HP_ROOT` is a test seam only.
-- A change to a helper comes with a test in `tests/agent`, which runs the real helper against a stand-in server tree with fake tools.
+- A change to a helper comes with a test case in `tests/agent/test-helpers.sh` (bash, no other language), which runs the real helper against a stand-in server tree with fake tools.
 
 ## Signing
 

@@ -152,12 +152,12 @@ On a CWP server the account check (`agent/helpers/account-check`) still decides 
 
 ## Develop
 
-Needs the .NET 9 SDK (it builds the net8.0 plugin as well; the tests target net9.0 because `Hostpanel.Sdk.Packaging`, which checks the agent files, does) and Python 3 with bash for the helper tests, and nothing else: no Hostpanel checkout, no running host and no panel. The panel is replaced by an in-process HTTP handler behind the transport in the tests.
+Needs the .NET 9 SDK (it builds the net8.0 plugin as well; the tests target net9.0 because `Hostpanel.Sdk.Packaging`, which checks the agent files, does) and bash for the helper tests, and nothing else: no Hostpanel checkout, no running host and no panel. The panel is replaced by an in-process HTTP handler behind the transport in the tests.
 
 ```bash
 dotnet build -c Release
 dotnet test -c Release --no-build
-python3 -m unittest discover -s tests/agent
+bash tests/agent/test-helpers.sh
 ```
 
 Layout:
@@ -165,7 +165,7 @@ Layout:
 ```text
 src/Innovayse.Hostpanel.Plugins.Cwp/         the plugin project: Domain, Application, Infrastructure
 tests/Innovayse.Hostpanel.Plugins.Cwp.Tests/ tests that mirror the layers, plus the SDK contract checks, the agent package check and the architecture test
-tests/agent/                                 the agent helpers run against a stand-in server tree (Python, unittest)
+tests/agent/                                 the agent helpers run against a stand-in server tree (bash)
 plugin.json                                  manifest version 2
 assets/icon.png                              the plugin icon named by "icon" in plugin.json (the official PNG mark, at most 256 KiB)
 screenshots/                                 the cover and the screenshots the marketplace shows (WebP, at most 2 MiB each), shipped in the package

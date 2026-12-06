@@ -16,7 +16,7 @@ Tests come with the code, in the same change.
 
 `PluginManifestTests`, `PluginListingTests`, `ReleaseMetadataTests`, `OwnershipTests` and `AgentPackageTests` stay at the root of the test project.
 
-The agent helpers in `agent/helpers` are tested outside the .NET project, in `tests/agent` (Python `unittest`): each helper runs as a process against a stand-in server tree in a temporary directory, with fake `apachectl`, `php-fpm`, `mysql` and the like, and the tests read its exit code and its `RESULT` line.
+The agent helpers in `agent/helpers` are tested outside the .NET project, in `tests/agent` (`test-helpers.sh`, bash): each helper runs as a process against a stand-in server tree in a temporary directory, with fake `apachectl`, `php-fpm`, `mysql` and the like, and the tests read its exit code and its `RESULT` line.
 
 ## No network, no host, no mocks of our own code
 
@@ -33,11 +33,11 @@ The agent helpers in `agent/helpers` are tested outside the .NET project, in `te
 
 ## Running
 
-Needs the .NET 9 SDK (the tests target net9.0 because `Hostpanel.Sdk.Packaging` does; the plugin stays on net8.0) and Python 3 with bash for the helper tests.
+Needs the .NET 9 SDK (the tests target net9.0 because `Hostpanel.Sdk.Packaging` does; the plugin stays on net8.0) and bash for the helper tests.
 
 ```bash
 dotnet test
-python3 -m unittest discover -s tests/agent
+bash tests/agent/test-helpers.sh
 ```
 
 CI runs the same command with warnings as errors.
