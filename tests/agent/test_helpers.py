@@ -243,6 +243,16 @@ class WebsiteHelperTests(HelperTestCase):
                                                            "8.3\t/opt/alt/php83/usr/bin/php\n"
                                                            "8.10\t/opt/alt/php810/usr/bin/php\n"))
 
+    def test_php_versions_reads_the_cli_cwp_installs_next_to_php_fpm(self):
+        # CWP's PHP-FPM selector puts the CLI in the php-fpm tree; it wins over the separate alt-php tree.
+        write_executable(os.path.join(self.root, "opt/alt/php-fpm84/usr/sbin/php-fpm"), FAKE_PHP_FPM)
+        write_executable(os.path.join(self.root, "opt/alt/php-fpm84/usr/bin/php"), FAKE_PHP_CLI)
+        write_executable(os.path.join(self.root, "opt/alt/php-fpm83/usr/bin/php"), FAKE_PHP_CLI)
+        done = subprocess.run(["bash", os.path.join(HELPERS, "php-versions")], env=dict(os.environ, HP_ROOT=self.root),
+                              capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
+        self.assertEqual((done.returncode, done.stdout), (0, "8.3\t/opt/alt/php-fpm83/usr/bin/php\n"
+                                                           "8.4\t/opt/alt/php-fpm84/usr/bin/php\n"))
+
     def test_a_php_version_without_its_cli_is_refused(self):
         os.remove(os.path.join(self.root, "opt/alt/php83/usr/bin/php"))
         self.assertEqual(self.ensure().code, EXIT_PHP_UNSUPPORTED)

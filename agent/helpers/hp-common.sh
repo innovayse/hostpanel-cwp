@@ -219,8 +219,9 @@ hp_apache_test() { "$APACHECTL" -t >/dev/null 2>&1; }
 hp_fpm_test() { "$ROOT$FPM_PREFIX$1/usr/sbin/php-fpm" -t -y "$ROOT$FPM_PREFIX$1/usr/etc/php-fpm.conf" >/dev/null 2>&1; }
 
 # hp_php_versions: the installed PHP versions as "N.N<TAB>/abs/path/to/php", one per line, sorted (/opt/alt/php-fpm83 is
-# 8.3). A version counts when its php-fpm binary and its CLI binary (the alt-php tree of CWP's PHP selector,
-# /opt/alt/php83/usr/bin/php) are both there. The one place that knows which versions this server offers: the
+# 8.3). A version counts when its php-fpm binary and a CLI binary are both there. The CLI is the one CWP's PHP-FPM
+# selector installs next to php-fpm (/opt/alt/php-fpm83/usr/bin/php); a server that only has it in the separate alt-php
+# tree (/opt/alt/php83/usr/bin/php) is read from there. The one place that knows which versions this server offers: the
 # php-versions helper prints it and ensure-website accepts nothing else. The path is the logical one, without HP_ROOT.
 hp_php_versions() {
   local dir nn cli
@@ -228,7 +229,8 @@ hp_php_versions() {
     [ -x "$dir/usr/sbin/php-fpm" ] || continue
     nn="${dir##*/php-fpm}"
     [[ "$nn" =~ ^[0-9]{2,3}$ ]] || continue
-    cli="$CLI_PREFIX$nn/usr/bin/php"
+    cli="$FPM_PREFIX$nn/usr/bin/php"
+    [ -x "$ROOT$cli" ] || cli="$CLI_PREFIX$nn/usr/bin/php"
     [ -x "$ROOT$cli" ] || continue
     printf '%s.%s\t%s\n' "${nn:0:1}" "${nn:1}" "$cli"
   done | sort -t. -k1,1n -k2,2n
