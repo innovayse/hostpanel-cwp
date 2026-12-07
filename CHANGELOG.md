@@ -6,6 +6,12 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.1]
+
+### Fixed
+
+- The SSH key agent's `php-versions` helper now finds the PHP CLI that CWP's PHP-FPM selector installs next to php-fpm (`/opt/alt/php-fpm<NN>/usr/bin/php`). It looked only in the separate alt-php tree (`/opt/alt/php<NN>/usr/bin/php`), which a CWP server without it lacks, so the agent reported no PHP version and plugins that create a website (for example a PHP site builder) were refused although PHP 8.3 and newer were installed. The alt-php tree is still read when the php-fpm tree has no CLI.
+
 ## [1.4.0]
 
 ### Changed

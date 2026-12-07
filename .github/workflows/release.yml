@@ -157,7 +157,7 @@ jobs:
         run: dotnet test Innovayse.Hostpanel.Plugins.Cwp.sln -c Release --no-build
 
       - name: Test the agent helpers
-        run: python3 -m unittest discover -s tests/agent -v
+        run: bash tests/agent/test-helpers.sh
 
       - name: Stage the plugin folder
         run: sh scripts/package.sh "stage/$PLUGIN_ID"
