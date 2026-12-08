@@ -251,6 +251,18 @@ hp_php_versions() {
 # hp_php_cli <N.N>: the CLI binary of that version, empty when the server does not offer it.
 hp_php_cli() { hp_php_versions | awk -F '\t' -v v="$1" '$1 == v { print $2 }'; }
 
+# hp_well_known_rel <docroot> <link_root 0|1>: the home-relative directory shared by the main domain's releases for
+# AutoSSL tokens: <first directory of the docroot>/.well-known (`sites/.well-known`), outside what a deployer switches.
+# With link_root a first directory that is itself the link point (docroot of two components) cannot hold it, so it is
+# `.well-known` in the home then.
+hp_well_known_rel() {
+  if [[ "$1" == */* ]] && { [ "$2" != 1 ] || [[ "${1#*/}" == */* ]]; }; then
+    printf '%s/.well-known' "${1%%/*}"
+  else
+    printf '.well-known'
+  fi
+}
+
 # hp_docroot_allowed <real path>: true when the path is inside the home (HOME_REAL, the real path of it) and never in
 # .ssh or .conf.
 hp_docroot_allowed() {

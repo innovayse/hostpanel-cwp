@@ -125,10 +125,7 @@ if [ "$(hp_reg_get website "$HOSTN" main_link)" = 1 ] && [[ "$DOCROOT" =~ $DOCRO
     fi
   fi
   # Derived from the validated docroot as ensure-website derives it, never read back from the registry as a path.
-  WELL_KNOWN_L=".well-known"
-  if [[ "$DOCROOT" == */* ]]; then
-    WELL_KNOWN_L="${DOCROOT%%/*}/.well-known"
-  fi
+  WELL_KNOWN_L="$(hp_well_known_rel "$DOCROOT" "$(hp_reg_get website "$HOSTN" link_root)")"
   if [ "$(hp_reg_get website "$HOSTN" well_known_created)" = 1 ] \
     && [ -d "$HOME_DIR/$WELL_KNOWN_L" ] && [ ! -L "$HOME_DIR/$WELL_KNOWN_L" ] && rmdir -- "$HOME_DIR/$WELL_KNOWN_L" 2>/dev/null; then
     hp_say "empty $WELL_KNOWN_L removed"
