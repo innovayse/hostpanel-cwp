@@ -6,6 +6,12 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.4]
+
+### Fixed
+
+- A vhost `ensure-website` writes for a new hostname (for example a preview subdomain) now puts `SuexecUserGroup` inside `<IfModule mod_suexec.c>`, as CWP's own vhosts do. On a server whose Apache does not load mod_suexec the bare directive failed `apachectl -t`, the change was rolled back and the agent answered `website_failed`. Rerun the install command on the server to get the fix.
+
 ## [1.4.3]
 
 ### Fixed

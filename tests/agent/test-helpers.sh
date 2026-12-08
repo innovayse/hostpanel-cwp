@@ -188,6 +188,8 @@ test_ensure_creates_everything_and_is_idempotent() {
   expect "vhost starts with the marker" "$MARKER" "$(head -n 1 "$VHOSTS/app.example.com.conf")"
   expect "docroot" yes "$(contains "DocumentRoot /home/alice/sites/app/current/public" "$text")"
   expect "suexec" yes "$(contains "SuexecUserGroup alice alice" "$text")"
+  expect "suexec only when Apache loads mod_suexec" "<IfModule mod_suexec.c>" \
+    "$(grep -B1 'SuexecUserGroup alice alice' "$VHOSTS/app.example.com.conf" | head -n 1 | sed 's/^[[:space:]]*//')"
   expect "handler" yes "$(contains "proxy:unix:/opt/alt/php-fpm83/usr/var/sockets/alice.sock|fcgi://localhost" "$text")"
   expect "sites made" yes "$(isdir "$HOME_A/sites")"
   expect "webconf php" yes "$(contains '"php-fpm_ver": "83"' "$(cat "$(webconf)")")"

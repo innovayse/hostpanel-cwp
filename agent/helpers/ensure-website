@@ -264,7 +264,9 @@ $MARKER
 <VirtualHost *:80>
 	ServerName $HOSTN
 	DocumentRoot $DOCROOT_L
-	SuexecUserGroup $ACCOUNT $ACCOUNT
+	<IfModule mod_suexec.c>
+		SuexecUserGroup $ACCOUNT $ACCOUNT
+	</IfModule>
 	<Directory "$DOCROOT_L">
 		AllowOverride All
 		Options -Indexes +FollowSymLinks
