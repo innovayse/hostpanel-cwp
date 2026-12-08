@@ -357,9 +357,13 @@ test_vhost_of_another_account_is_not_the_accounts_own() {
 }
 
 test_cwp_vhost_serving_another_docroot_is_a_conflict() {
-  cwp_vhost
+  cwp_vhost example.com.conf /home/alice/elsewhere
   ensure_web example.com sites/app
-  expect "exit" "$EXIT_CONFLICT" "$CODE"
+  expect "main domain" "$EXIT_CONFLICT" "$CODE"
+  cwp_vhost shop.example.com.conf
+  ensure_web shop.example.com sites/app
+  expect "public_html of a subdomain" "$EXIT_CONFLICT" "$CODE"
+  expect "public_html untouched" no "$(islink "$HOME_A/public_html")"
 }
 
 test_cwp_vhost_keeps_its_content_and_only_gets_the_handler() {
@@ -491,6 +495,179 @@ test_arguments_that_are_not_valid_are_refused_before_anything_changes() {
   expect "count" "$EXIT_BAD_ARGS" "$CODE"
   expect "no vhost" "" "$(listdir "$VHOSTS")"
   expect "no calls" "" "$(calls)"
+}
+
+# ----------------------------------------------------------------------------- main domain: public_html as a symlink
+
+LIVE="sites/live/current/public"
+TPL_PAGE="<html><body>Default page of a new account</body></html>"
+
+# cwp_placeholder: CWP's new-account template on the server and the copy of it CWP put in alice's public_html.
+cwp_placeholder() {
+  local tpl="$R/usr/local/cwpsrv/htdocs/resources/admin/tpl/new_account_tpl"
+  mkdir -p "$tpl"
+  printf '%s\n' "$TPL_PAGE" > "$tpl/index.html"
+  cp "$tpl/index.html" "$HOME_A/public_html/index.html"
+}
+
+# backups: the public_html.hostpanel-bak-* names in alice's home, one per line.
+backups() { (cd "$HOME_A" && ls -d public_html.hostpanel-bak-* 2> /dev/null); }
+
+test_main_domain_with_the_placeholder_links_public_html_and_keeps_the_placeholder() {
+  cwp_vhost
+  cwp_placeholder
+  ensure_web example.com "$LIVE"
+  expect "first run" "0 {\"changed\":true,\"php_cli\":\"$PHP83_CLI\"}" "$CODE $RESULT"
+  expect "public_html is a link" yes "$(islink "$HOME_A/public_html")"
+  expect "relative target" "$LIVE" "$(readlink "$HOME_A/public_html")"
+  expect "link owned by the account" yes "$(contains "chown -h $(stat -c %u "$HOME_A"):$(stat -c %g "$HOME_A/$(backups)") $HOME_A/public_html" "$(calls)")"
+  expect "one backup" 1 "$(backups | wc -l | tr -d ' ')"
+  expect "backup name" yes "$(backups | grep -qE '^public_html\.hostpanel-bak-[0-9]{8}T[0-9]{6}Z$' && echo yes || echo no)"
+  expect "placeholder kept" "$TPL_PAGE" "$(cat "$HOME_A/$(backups)/index.html")"
+  expect "vhost docroot kept" yes "$(contains "DocumentRoot /home/alice/public_html" "$(vhost example.com)")"
+  expect "vhost starts as CWP wrote it" "<VirtualHost 1.2.3.4:80>" "$(head -n 1 "$VHOSTS/example.com.conf")"
+  expect "vhost keeps one end" 1 "$(occurrences "</VirtualHost>" "$(vhost example.com)")"
+  expect "link point not made" no "$(lexists "$HOME_A/$LIVE")"
+  ensure_web example.com "$LIVE"
+  expect "second run" "0 {\"changed\":false,\"php_cli\":\"$PHP83_CLI\"}" "$CODE $RESULT"
+  expect "still one backup" 1 "$(backups | wc -l | tr -d ' ')"
+}
+
+test_main_domain_with_customer_files_in_public_html_is_a_conflict_and_is_kept() {
+  cwp_vhost
+  cwp_placeholder
+  local original
+  original="$(cat "$VHOSTS/example.com.conf")"
+  printf 'mine' > "$HOME_A/public_html/shop.php"
+  ensure_web example.com "$LIVE"
+  expect "extra file" "$EXIT_CONFLICT" "$CODE"
+  rm "$HOME_A/public_html/shop.php"
+  printf 'my own page' > "$HOME_A/public_html/index.html"
+  ensure_web example.com "$LIVE"
+  expect "changed default page" "$EXIT_CONFLICT" "$CODE"
+  rm "$HOME_A/public_html/index.html"
+  mkdir -p "$HOME_A/public_html/cgi-bin"
+  : > "$HOME_A/public_html/cgi-bin/run.cgi"
+  ensure_web example.com "$LIVE"
+  expect "non-empty cgi-bin" "$EXIT_CONFLICT" "$CODE"
+  expect "still a directory" no "$(islink "$HOME_A/public_html")"
+  expect "files kept" yes "$(isfile "$HOME_A/public_html/cgi-bin/run.cgi")"
+  expect "no backup" "" "$(backups)"
+  expect "vhost untouched" "$original" "$(cat "$VHOSTS/example.com.conf")"
+  expect "no sites" no "$(exists "$HOME_A/sites")"
+  expect "no registry" no "$(exists "$REGISTRY")"
+}
+
+test_main_domain_accepts_an_empty_cgi_bin_and_autossl_tokens_as_placeholder() {
+  cwp_vhost
+  cwp_placeholder
+  mkdir -p "$HOME_A/public_html/cgi-bin" "$HOME_A/public_html/.well-known/acme-challenge"
+  : > "$HOME_A/public_html/.well-known/acme-challenge/token"
+  ensure_web example.com "$LIVE"
+  expect "exit" 0 "$CODE"
+  expect "linked" yes "$(islink "$HOME_A/public_html")"
+  expect "token kept in the backup" yes "$(isfile "$HOME_A/$(backups)/.well-known/acme-challenge/token")"
+}
+
+test_main_domain_already_linked_to_the_docroot_is_left_as_it_is() {
+  cwp_vhost
+  rmdir "$HOME_A/public_html"
+  ln -s "$LIVE" "$HOME_A/public_html"
+  ensure_web example.com "$LIVE"
+  expect "exit" 0 "$CODE"
+  expect "same link" "$LIVE" "$(readlink "$HOME_A/public_html")"
+  expect "no backup" "" "$(backups)"
+  expect "link not chowned" no "$(contains "$HOME_A/public_html" "$(calls)")"
+  rm "$HOME_A/public_html"
+  ln -s sites/other "$HOME_A/public_html"
+  ensure_web example.com "$LIVE"
+  expect "linked elsewhere" "$EXIT_CONFLICT" "$CODE"
+  expect "other link kept" sites/other "$(readlink "$HOME_A/public_html")"
+}
+
+test_main_domain_docroot_inside_public_html_is_a_conflict() {
+  cwp_vhost
+  ensure_web example.com public_html/app 8.3 0
+  expect "exit" "$EXIT_CONFLICT" "$CODE"
+  expect "still a directory" no "$(islink "$HOME_A/public_html")"
+}
+
+test_main_domain_shares_one_well_known_directory_for_autossl() {
+  cwp_vhost
+  ensure_web example.com "$LIVE"
+  expect "made" yes "$(isdir "$HOME_A/sites/.well-known")"
+  expect "mode 2750" 2750 "$(stat -c %a "$HOME_A/sites/.well-known")"
+  expect "owned by the account" yes "$(contains "chown -h $(stat -c %u "$HOME_A"):nobody $(realpath "$HOME_A")/sites/.well-known" "$(calls)")"
+  expect "registry" yes "$(contains "well_known_created=1" "$(cat "$REGISTRY/website.example.com")")"
+}
+
+test_main_domain_with_a_file_at_the_well_known_point_is_a_conflict() {
+  cwp_vhost
+  cwp_placeholder
+  mkdir -p "$HOME_A/sites"
+  : > "$HOME_A/sites/.well-known"
+  ensure_web example.com "$LIVE"
+  expect "exit" "$EXIT_CONFLICT" "$CODE"
+  expect "placeholder in place" "$TPL_PAGE" "$(cat "$HOME_A/public_html/index.html")"
+}
+
+test_main_domain_link_is_undone_when_the_apache_test_fails() {
+  cwp_vhost
+  cwp_placeholder
+  touch_marker fail-apache
+  ensure_web example.com "$LIVE"
+  expect "exit" "$EXIT_FAILED" "$CODE"
+  expect "directory again" no "$(islink "$HOME_A/public_html")"
+  expect "placeholder back" "$TPL_PAGE" "$(cat "$HOME_A/public_html/index.html")"
+  expect "no backup" "" "$(backups)"
+  expect "no well-known" no "$(exists "$HOME_A/sites/.well-known")"
+}
+
+test_remove_restores_the_placeholder_of_the_main_domain() {
+  cwp_vhost
+  cwp_placeholder
+  ensure_web example.com "$LIVE"
+  remove_web example.com
+  expect "result" '0 {"changed":true}' "$CODE $RESULT"
+  expect "directory again" no "$(islink "$HOME_A/public_html")"
+  expect "placeholder back" "$TPL_PAGE" "$(cat "$HOME_A/public_html/index.html")"
+  expect "no backup left" "" "$(backups)"
+  expect "well-known gone" no "$(exists "$HOME_A/sites/.well-known")"
+}
+
+test_remove_makes_an_empty_public_html_when_there_was_none() {
+  cwp_vhost
+  rmdir "$HOME_A/public_html"
+  ensure_web example.com "$LIVE"
+  expect "linked" yes "$(islink "$HOME_A/public_html")"
+  remove_web example.com
+  expect "empty directory" "yes no" "$(isdir "$HOME_A/public_html") $(islink "$HOME_A/public_html")"
+  expect "empty" "" "$(listdir "$HOME_A/public_html")"
+  expect "mode 750" 750 "$(stat -c %a "$HOME_A/public_html")"
+}
+
+test_remove_never_touches_a_public_html_that_is_not_its_link() {
+  cwp_vhost
+  cwp_placeholder
+  ensure_web example.com "$LIVE"
+  rm "$HOME_A/public_html"
+  mkdir "$HOME_A/public_html"
+  printf 'mine' > "$HOME_A/public_html/index.php"
+  remove_web example.com
+  expect "exit" 0 "$CODE"
+  expect "customer file kept" mine "$(cat "$HOME_A/public_html/index.php")"
+  expect "backup kept" 1 "$(backups | wc -l | tr -d ' ')"
+}
+
+test_a_subdomain_never_touches_public_html() {
+  cwp_vhost
+  cwp_placeholder
+  ensure_web preview.example.com sites/preview/current/public
+  expect "exit" 0 "$CODE"
+  expect "own vhost" "$MARKER" "$(head -n 1 "$VHOSTS/preview.example.com.conf")"
+  expect "public_html untouched" "no $TPL_PAGE" "$(islink "$HOME_A/public_html") $(cat "$HOME_A/public_html/index.html")"
+  expect "no well-known" no "$(exists "$HOME_A/sites/.well-known")"
+  expect "no main_link" yes "$(contains "main_link=0" "$(cat "$REGISTRY/website.preview.example.com")")"
 }
 
 # ----------------------------------------------------------------------------- database cases

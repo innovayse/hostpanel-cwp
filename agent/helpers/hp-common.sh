@@ -21,6 +21,10 @@ MARKER="# hostpanel-ssh-key-agent managed"
 PHP_BEGIN="# hostpanel-ssh-key-agent php begin"
 PHP_END="# hostpanel-ssh-key-agent php end"
 WEB_GROUP="nobody"
+# What CWP copies into public_html when it creates an account (its default page); see hp_public_html_is_placeholder.
+CWP_ACCOUNT_TPL="$ROOT/usr/local/cwpsrv/htdocs/resources/admin/tpl/new_account_tpl"
+# The name a placeholder public_html is moved to when the main domain is pointed at another document root.
+PUBLIC_HTML_BAK="public_html.hostpanel-bak-"
 
 ACCOUNT_RE='^[a-z][a-z0-9]{1,15}$'
 HOSTNAME_RE='^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'
@@ -158,6 +162,13 @@ hp_track_dir() {
   printf 'dir\t-\t%s\n' "$1" >> "$BK/index"
 }
 
+# hp_track_move <moved to> <moved from>: a directory this run renamed, renamed back on failure.
+hp_track_move() {
+  hp_stage
+  DIRTY=1
+  printf 'moved\t%s\t%s\n' "$1" "$2" >> "$BK/index"
+}
+
 # hp_restore: undoes the run, newest first.
 hp_restore() {
   [ -f "$BK/index" ] || return 0
@@ -167,6 +178,7 @@ hp_restore() {
       file) cat -- "$BK/files/$arg" > "$path" ;;
       new) rm -f -- "$path" ;;
       dir) rmdir -- "$path" 2>/dev/null || true ;;
+      moved) [ -e "$path" ] || [ -L "$path" ] || mv -T -- "$arg" "$path" ;;
     esac
   done < <(tac "$BK/index")
   DIRTY=0
@@ -247,6 +259,37 @@ hp_docroot_allowed() {
     "$HOME_REAL"/*) return 0 ;;
     *) return 1 ;;
   esac
+}
+
+# hp_public_html_is_placeholder <dir>: true when the directory holds nothing but what CWP puts there itself, so moving
+# it aside loses no customer file. Strict, entry by entry, never following a symlink:
+#   - a regular file whose name and content equal a regular file of CWP's new-account template (its default page);
+#   - an empty directory that the template also has, or an empty cgi-bin;
+#   - .well-known holding only acme-challenge, which holds only regular files (AutoSSL's HTTP-01 tokens).
+# Anything else (another file, a changed default page, a symlink, a non-empty directory) is the customer's.
+hp_public_html_is_placeholder() {
+  local dir="$1" entry name token
+  for entry in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    name="${entry##*/}"
+    [ ! -L "$entry" ] || return 1
+    if [ -f "$entry" ]; then
+      [ -f "$CWP_ACCOUNT_TPL/$name" ] && [ ! -L "$CWP_ACCOUNT_TPL/$name" ] && cmp -s -- "$entry" "$CWP_ACCOUNT_TPL/$name" || return 1
+    elif [ -d "$entry" ] && [ "$name" = ".well-known" ]; then
+      for token in "$entry"/* "$entry"/.[!.]* "$entry"/..?*; do
+        [ -e "$token" ] || [ -L "$token" ] || continue
+        [ "${token##*/}" = "acme-challenge" ] && [ -d "$token" ] && [ ! -L "$token" ] || return 1
+        [ -z "$(find "$token" -mindepth 1 ! -type f -print -quit)" ] || return 1
+        [ -z "$(find "$token" -mindepth 2 -print -quit)" ] || return 1
+      done
+    elif [ -d "$entry" ]; then
+      { [ "$name" = "cgi-bin" ] || { [ -d "$CWP_ACCOUNT_TPL/$name" ] && [ ! -L "$CWP_ACCOUNT_TPL/$name" ]; }; } || return 1
+      [ -z "$(ls -A -- "$entry")" ] || return 1
+    else
+      return 1
+    fi
+  done
+  return 0
 }
 
 # hp_vhost_files <hostname>: the http and https vhost files that exist for the hostname.

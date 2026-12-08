@@ -6,6 +6,14 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.2]
+
+### Fixed
+
+- `ensure-website` can now serve another document root on an account's main domain. CWP made that vhost and serves `/home/<account>/public_html` from it, and the helper keeps it as it is because CWP renders it again, so a plugin that asked for, for example, `sites/live/current/public` on the main domain was always refused with a conflict (exit code 4). The helper now makes `public_html` a symlink to the requested document root, relative and owned by the account (CWP's vhosts follow links only when the owners match). A `public_html` that holds only what CWP puts in a new account (the default page of its new-account template, an empty `cgi-bin`, AutoSSL tokens under `.well-known/acme-challenge`) is moved to `public_html.hostpanel-bak-<UTC time>`, owner and group kept; anything else in it is the account's own and is a conflict, left untouched. A `public_html` that is already a symlink to the document root is accepted as it is, and one that points elsewhere is a conflict. The vhost itself is never changed beyond the PHP handler.
+- For the main domain the helper also creates `<first directory of the document root>/.well-known` (for example `sites/.well-known`), owned by the account, for AutoSSL's HTTP-01 tokens, which it writes under `public_html/.well-known`. A deployer that switches releases under the document root links it into every release (see the README).
+- `remove-website` for the main domain turns `public_html` back into a directory, only while it is still the symlink `ensure-website` made: the newest `public_html.hostpanel-bak-*` is renamed back, or an empty `public_html` is made when there was none. The shared `.well-known` directory goes when the helper created it and it is empty.
+
 ## [1.4.1]
 
 ### Fixed

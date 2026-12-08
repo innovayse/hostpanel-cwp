@@ -4,6 +4,8 @@
 #       loses the marked php block, the php-fpm pool goes only when it is marked and no other registered website of
 #       the account uses that version, the CWP per-domain record and the document root directory only when the
 #       registry says this helper created them (the directory only when empty; the customer's files are never removed).
+#       For the main domain, public_html is turned back into a directory (the newest public_html.hostpanel-bak-*, or an
+#       empty one) only while it is still the symlink ensure-website made.
 #       A hostname the agent has no record of, whose vhost exists, is refused. Idempotent: nothing left to remove is
 #       a success with changed=false. Config is tested before the graceful reload and restored if a test fails.
 # Usage (root, called by hostpanel-ssh-key-agent): remove-website <account> <hostname>
@@ -96,6 +98,40 @@ if [ "$DOCROOT_CREATED" = 1 ] && [[ "$DOCROOT" =~ $DOCROOT_RE ]]; then
   TARGET="$(realpath -m -- "$HOME_DIR/$DOCROOT")"
   if [[ "$TARGET" == "$HOME_REAL"/* ]] && [ -d "$TARGET" ] && [ ! -L "$TARGET" ] && rmdir -- "$TARGET" 2>/dev/null; then
     hp_say "empty document root removed"
+  fi
+fi
+
+# 6. Main domain: public_html goes back to a directory, only while it is still the symlink ensure-website made. The
+#    newest placeholder it moved aside is renamed back; without one an empty public_html is made as CWP makes it.
+#    The shared .well-known goes only when ensure-website created it and it is empty.
+if [ "$(hp_reg_get website "$HOSTN" main_link)" = 1 ] && [[ "$DOCROOT" =~ $DOCROOT_RE ]]; then
+  PUBLIC_HTML="$HOME_DIR/public_html"
+  if [ -L "$PUBLIC_HTML" ] && [ "$(readlink -- "$PUBLIC_HTML")" = "$DOCROOT" ]; then
+    rm -f -- "$PUBLIC_HTML"
+    BAK=""
+    for candidate in "$HOME_DIR/$PUBLIC_HTML_BAK"*; do
+      if [ -d "$candidate" ] && [ ! -L "$candidate" ]; then
+        BAK="$candidate"
+      fi
+    done
+    if [ -n "$BAK" ]; then
+      mv -T -- "$BAK" "$PUBLIC_HTML"
+      hp_say "public_html restored from ${BAK##*/}"
+    else
+      mkdir -- "$PUBLIC_HTML"
+      "$BIN/chown" -h "$(stat -c '%u' "$HOME_DIR"):$WEB_GROUP" "$PUBLIC_HTML"
+      chmod 750 "$PUBLIC_HTML"
+      hp_say "empty public_html made"
+    fi
+  fi
+  # Derived from the validated docroot as ensure-website derives it, never read back from the registry as a path.
+  WELL_KNOWN_L=".well-known"
+  if [[ "$DOCROOT" == */* ]]; then
+    WELL_KNOWN_L="${DOCROOT%%/*}/.well-known"
+  fi
+  if [ "$(hp_reg_get website "$HOSTN" well_known_created)" = 1 ] \
+    && [ -d "$HOME_DIR/$WELL_KNOWN_L" ] && [ ! -L "$HOME_DIR/$WELL_KNOWN_L" ] && rmdir -- "$HOME_DIR/$WELL_KNOWN_L" 2>/dev/null; then
+    hp_say "empty $WELL_KNOWN_L removed"
   fi
 fi
 
