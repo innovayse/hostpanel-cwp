@@ -197,7 +197,7 @@ if [ -n "$PHP" ]; then
   if [ ! -f "$POOL" ]; then
     {
       cat <<POOL
-$MARKER
+$POOL_MARKER
 [$ACCOUNT]
 listen = $SOCK
 listen.allowed_clients = 127.0.0.1

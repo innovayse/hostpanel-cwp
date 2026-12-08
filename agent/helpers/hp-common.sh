@@ -18,6 +18,8 @@ APACHECTL="$ROOT/usr/local/apache/bin/apachectl"
 FPM_PREFIX="/opt/alt/php-fpm"
 CLI_PREFIX="/opt/alt/php"
 MARKER="# hostpanel-ssh-key-agent managed"
+# The same marker for a php-fpm pool: its ini format only takes ';' comments, a '#' first line fails `php-fpm -t`.
+POOL_MARKER="; hostpanel-ssh-key-agent managed"
 PHP_BEGIN="# hostpanel-ssh-key-agent php begin"
 PHP_END="# hostpanel-ssh-key-agent php end"
 WEB_GROUP="nobody"
@@ -324,8 +326,12 @@ hp_vhost_docroot() {
   sed -n 's/^[[:space:]]*DocumentRoot[[:space:]]\{1,\}"\{0,1\}\([^"[:space:]]\{1,\}\)"\{0,1\}[[:space:]]*$/\1/p' "$1" | head -n 1 | sed 's:/*$::'
 }
 
-# hp_is_managed <file>: true when the file starts with our marker, so the helper made it.
-hp_is_managed() { [ "$(head -n 1 "$1")" = "$MARKER" ]; }
+# hp_is_managed <file>: true when the file starts with our marker (a vhost) or pool marker (a pool), so the helper made it.
+hp_is_managed() {
+  local first
+  first="$(head -n 1 "$1")"
+  [ "$first" = "$MARKER" ] || [ "$first" = "$POOL_MARKER" ]
+}
 
 # ----------------------------------------------------------------------------- databases
 MAX_DATABASES=10
