@@ -236,6 +236,15 @@ test_docroot_is_owned_by_the_account_group_nobody_and_left_to_the_symlink_with_l
   expect "link point not made" no "$(exists "$HOME_A/releases/live")"
 }
 
+test_a_written_pool_has_only_ini_comments() {
+  ensure_web
+  expect "result code" 0 "$CODE"
+  expect "pool starts with the pool marker" "; hostpanel-ssh-key-agent managed" "$(head -n 1 "$POOL")"
+  expect "no '#' line php-fpm would reject" 0 "$(grep -c '^[[:space:]]*#' "$POOL")"
+  remove_web
+  expect "own pool removed" no "$(exists "$POOL")"
+}
+
 test_without_php_there_is_no_pool_and_no_handler() {
   ensure_web app.example.com sites/app "" 0
   expect "result" '0 {"changed":true}' "$CODE $RESULT"

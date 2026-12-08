@@ -6,6 +6,12 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.3]
+
+### Fixed
+
+- `ensure-website` could not create a php-fpm pool for an account that had none at the requested PHP version: the pool it wrote started with a `#` comment, which php-fpm's ini format rejects, so `php-fpm -t` failed, the change was rolled back and the agent answered `website_failed`. A new pool now starts with a `;` marker. `remove-website` recognises both markers, so it still removes only the pools the helper wrote. Rerun the install command on the server to get the fix.
+
 ## [1.4.2]
 
 ### Fixed
