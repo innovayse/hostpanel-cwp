@@ -158,7 +158,7 @@ calls() { cat "$R/calls.log" 2> /dev/null; }
 touch_marker() { : > "$R/$1"; }
 
 # ensure_web [hostname] [docroot] [php] [link]: ensure-website for alice; an empty argument stays empty.
-ensure_web() { run ensure-website alice "${1-app.example.com}" "${2-sites/app}" "${3-8.3}" "${4-1}"; }
+ensure_web() { run ensure-website alice "${1-app.example.com}" "${2-sites/app/current/public}" "${3-8.3}" "${4-1}"; }
 
 # remove_web [hostname]: remove-website for alice.
 remove_web() { run remove-website alice "${1-app.example.com}"; }
@@ -186,7 +186,7 @@ test_ensure_creates_everything_and_is_idempotent() {
   local text c
   text="$(vhost)"
   expect "vhost starts with the marker" "$MARKER" "$(head -n 1 "$VHOSTS/app.example.com.conf")"
-  expect "docroot" yes "$(contains "DocumentRoot /home/alice/sites/app" "$text")"
+  expect "docroot" yes "$(contains "DocumentRoot /home/alice/sites/app/current/public" "$text")"
   expect "suexec" yes "$(contains "SuexecUserGroup alice alice" "$text")"
   expect "handler" yes "$(contains "proxy:unix:/opt/alt/php-fpm83/usr/var/sockets/alice.sock|fcgi://localhost" "$text")"
   expect "sites made" yes "$(isdir "$HOME_A/sites")"
@@ -215,12 +215,12 @@ test_pool_lines_for_a_symlink_switch_only_with_link_root() {
   for line in "${POOL_LINES[@]}"; do
     expect "no $line" no "$(contains "$line" "$(pool_text)")"
   done
-  ensure_web www.example.com releases/live
+  ensure_web www.example.com releases/live/current
   expect "link root result" "{\"changed\":true,\"php_cli\":\"$PHP83_CLI\"}" "$RESULT"
   for line in "${POOL_LINES[@]}"; do
     expect "once $line" 1 "$(occurrences "$line" "$(pool_text)")"
   done
-  ensure_web www.example.com releases/live
+  ensure_web www.example.com releases/live/current
   for line in "${POOL_LINES[@]}"; do
     expect "still once $line" 1 "$(occurrences "$line" "$(pool_text)")"
   done
@@ -231,7 +231,7 @@ test_docroot_is_owned_by_the_account_group_nobody_and_left_to_the_symlink_with_l
   expect "docroot made" yes "$(isdir "$HOME_A/sites/app")"
   expect "chown to nobody" yes "$(contains "chown -h $(stat -c %u "$HOME_A"):nobody" "$(calls)")"
   expect "mode 2750" 2750 "$(stat -c %a "$HOME_A/sites/app")"
-  ensure_web www.example.com releases/live
+  ensure_web www.example.com releases/live/current
   expect "parent made" yes "$(isdir "$HOME_A/releases")"
   expect "link point not made" no "$(exists "$HOME_A/releases/live")"
 }
@@ -287,37 +287,85 @@ test_a_php_version_without_its_cli_is_refused() {
   expect "no vhost" "" "$(listdir "$VHOSTS")"
 }
 
+# With link_root the docroot's parent directory is the link point the deployer switches (`current` of
+# sites/live/current/public): never created, nor anything below it; only the directories above it are.
 test_link_root_never_creates_the_link_point_or_anything_under_it() {
-  ensure_web app.example.com a/b/current
-  expect "nested exit" 0 "$CODE"
-  expect "parent made" yes "$(isdir "$HOME_A/a/b")"
-  expect "link point not made" no "$(lexists "$HOME_A/a/b/current")"
-  ensure_web www.example.com live
+  ensure_web app.example.com sites/live/current/public
+  expect "first run" "0 {\"changed\":true,\"php_cli\":\"$PHP83_CLI\"}" "$CODE $RESULT"
+  expect "parents made" yes "$(isdir "$HOME_A/sites/live")"
+  expect "link point not made" no "$(lexists "$HOME_A/sites/live/current")"
+  ensure_web app.example.com sites/live/current/public
+  expect "second run" "0 {\"changed\":false,\"php_cli\":\"$PHP83_CLI\"}" "$CODE $RESULT"
+  expect "link point still not made" no "$(lexists "$HOME_A/sites/live/current")"
+  ensure_web www.example.com current/public
   expect "top exit" 0 "$CODE"
-  expect "top link point not made" no "$(lexists "$HOME_A/live")"
-  ln -s "$HOME_A/releases/one" "$HOME_A/a/b/dangling"
-  ensure_web x.example.com a/b/dangling
+  expect "top link point not made" no "$(lexists "$HOME_A/current")"
+  ln -s "$HOME_A/releases/one" "$HOME_A/a-dangling"
+  ensure_web x.example.com a-dangling/public
   expect "dangling exit" 0 "$CODE"
   expect "target not made" no "$(lexists "$HOME_A/releases")"
 }
 
-test_link_root_accepts_an_existing_symlink_at_the_link_point() {
-  mkdir -p "$HOME_A/releases/one"
-  ln -s "$HOME_A/releases/one" "$HOME_A/current"
-  ensure_web app.example.com current
-  expect "exit" 0 "$CODE"
-  expect "still a link" yes "$(islink "$HOME_A/current")"
+test_link_root_needs_at_least_two_components() {
+  ensure_web app.example.com current 8.3 1
+  expect "exit" "$EXIT_BAD_ARGS" "$CODE"
+  expect "no vhost" "" "$(listdir "$VHOSTS")"
+  expect "nothing made" no "$(exists "$HOME_A/current")"
 }
 
-test_an_existing_directory_at_the_link_point_is_a_conflict_and_is_kept() {
-  mkdir -p "$HOME_A/sites/app"
-  printf 'kept' > "$HOME_A/sites/app/index.html"
-  ensure_web
+test_link_root_accepts_an_existing_symlink_at_the_link_point() {
+  mkdir -p "$HOME_A/sites/live/releases/one/public"
+  ln -s releases/one "$HOME_A/sites/live/current"
+  ensure_web app.example.com sites/live/current/public
+  expect "exit" 0 "$CODE"
+  expect "still a link" yes "$(islink "$HOME_A/sites/live/current")"
+  expect "target kept" releases/one "$(readlink "$HOME_A/sites/live/current")"
+  ensure_web app.example.com sites/live/current/public
+  expect "rerun" "0 {\"changed\":false,\"php_cli\":\"$PHP83_CLI\"}" "$CODE $RESULT"
+}
+
+test_a_non_empty_directory_at_the_link_point_is_a_conflict_and_is_kept() {
+  mkdir -p "$HOME_A/sites/live/current/public"
+  printf 'kept' > "$HOME_A/sites/live/current/public/index.html"
+  ensure_web app.example.com sites/live/current/public
   expect "exit" "$EXIT_CONFLICT" "$CODE"
-  expect "file kept" yes "$(isfile "$HOME_A/sites/app/index.html")"
+  expect "file kept" yes "$(isfile "$HOME_A/sites/live/current/public/index.html")"
+  # also when a registry entry of the same docroot exists: a non-empty directory is never removed
+  mkdir -p "$REGISTRY"
+  printf 'docroot=sites/live/current/public\nlink_root=1\n' > "$REGISTRY/website.app.example.com"
+  ensure_web app.example.com sites/live/current/public
+  expect "exit with entry" "$EXIT_CONFLICT" "$CODE"
+  expect "file kept with entry" yes "$(isfile "$HOME_A/sites/live/current/public/index.html")"
   expect "no vhost" "" "$(listdir "$VHOSTS")"
   expect "no pool" no "$(exists "$POOL")"
   expect "no reload" no "$(contains reload "$(calls)")"
+}
+
+test_a_file_at_the_link_point_is_a_conflict_and_is_kept() {
+  mkdir -p "$HOME_A/sites/live"
+  printf 'kept' > "$HOME_A/sites/live/current"
+  ensure_web app.example.com sites/live/current/public
+  expect "exit" "$EXIT_CONFLICT" "$CODE"
+  expect "file kept" kept "$(cat "$HOME_A/sites/live/current")"
+}
+
+test_an_empty_directory_at_the_link_point_the_helper_made_earlier_is_removed() {
+  mkdir -p "$HOME_A/sites/live/current" "$REGISTRY"
+  printf 'docroot=sites/live/current/public\nlink_root=1\n' > "$REGISTRY/website.app.example.com"
+  ensure_web app.example.com sites/live/current/public
+  expect "exit" 0 "$CODE"
+  expect "link point gone" no "$(lexists "$HOME_A/sites/live/current")"
+  expect "parent kept" yes "$(isdir "$HOME_A/sites/live")"
+  ensure_web app.example.com sites/live/current/public
+  expect "rerun" "0 {\"changed\":false,\"php_cli\":\"$PHP83_CLI\"}" "$CODE $RESULT"
+}
+
+test_an_empty_directory_at_the_link_point_the_helper_did_not_make_is_a_conflict() {
+  mkdir -p "$HOME_A/sites/live/current"
+  ensure_web app.example.com sites/live/current/public
+  expect "exit" "$EXIT_CONFLICT" "$CODE"
+  expect "directory kept" yes "$(isdir "$HOME_A/sites/live/current")"
+  expect "no vhost" "" "$(listdir "$VHOSTS")"
 }
 
 test_php_version_that_is_not_installed_is_refused_and_changes_nothing() {
@@ -357,9 +405,13 @@ test_vhost_of_another_account_is_not_the_accounts_own() {
 }
 
 test_cwp_vhost_serving_another_docroot_is_a_conflict() {
-  cwp_vhost
+  cwp_vhost example.com.conf /home/alice/elsewhere
   ensure_web example.com sites/app
-  expect "exit" "$EXIT_CONFLICT" "$CODE"
+  expect "main domain" "$EXIT_CONFLICT" "$CODE"
+  cwp_vhost shop.example.com.conf
+  ensure_web shop.example.com sites/app
+  expect "public_html of a subdomain" "$EXIT_CONFLICT" "$CODE"
+  expect "public_html untouched" no "$(islink "$HOME_A/public_html")"
 }
 
 test_cwp_vhost_keeps_its_content_and_only_gets_the_handler() {
@@ -395,7 +447,7 @@ test_a_failing_pool_test_restores_the_pool_and_vhost_edits() {
   pool_before="$(pool_text)"
   vhost_before="$(vhost)"
   touch_marker fail-fpm
-  ensure_web www.example.com releases/live
+  ensure_web www.example.com releases/live/current
   expect "exit" "$EXIT_FAILED" "$CODE"
   expect "pool restored" "$pool_before" "$(pool_text)"
   expect "vhost restored" "$vhost_before" "$(vhost)"
@@ -437,7 +489,7 @@ test_remove_keeps_a_directory_the_customer_already_had() {
 
 test_remove_keeps_the_pool_while_another_website_uses_it() {
   ensure_web
-  ensure_web two.example.com sites/two
+  ensure_web two.example.com sites/two/current/public
   remove_web
   expect "pool kept" yes "$(exists "$POOL")"
   remove_web two.example.com
@@ -491,6 +543,206 @@ test_arguments_that_are_not_valid_are_refused_before_anything_changes() {
   expect "count" "$EXIT_BAD_ARGS" "$CODE"
   expect "no vhost" "" "$(listdir "$VHOSTS")"
   expect "no calls" "" "$(calls)"
+}
+
+# ----------------------------------------------------------------------------- main domain: public_html as a symlink
+
+LIVE="sites/live/current/public"
+TPL_PAGE="<html><body>Default page of a new account</body></html>"
+
+# cwp_placeholder: CWP's new-account template on the server and the copy of it CWP put in alice's public_html.
+cwp_placeholder() {
+  local tpl="$R/usr/local/cwpsrv/htdocs/resources/admin/tpl/new_account_tpl"
+  mkdir -p "$tpl"
+  printf '%s\n' "$TPL_PAGE" > "$tpl/index.html"
+  cp "$tpl/index.html" "$HOME_A/public_html/index.html"
+}
+
+# backups: the public_html.hostpanel-bak-* names in alice's home, one per line.
+backups() { (cd "$HOME_A" && ls -d public_html.hostpanel-bak-* 2> /dev/null); }
+
+test_main_domain_with_the_placeholder_links_public_html_and_keeps_the_placeholder() {
+  cwp_vhost
+  cwp_placeholder
+  ensure_web example.com "$LIVE"
+  expect "first run" "0 {\"changed\":true,\"php_cli\":\"$PHP83_CLI\"}" "$CODE $RESULT"
+  expect "public_html is a link" yes "$(islink "$HOME_A/public_html")"
+  expect "relative target" "$LIVE" "$(readlink "$HOME_A/public_html")"
+  expect "link owned by the account" yes "$(contains "chown -h $(stat -c %u "$HOME_A"):$(stat -c %g "$HOME_A/$(backups)") $HOME_A/public_html" "$(calls)")"
+  expect "one backup" 1 "$(backups | wc -l | tr -d ' ')"
+  expect "backup name" yes "$(backups | grep -qE '^public_html\.hostpanel-bak-[0-9]{8}T[0-9]{6}Z$' && echo yes || echo no)"
+  expect "placeholder kept" "$TPL_PAGE" "$(cat "$HOME_A/$(backups)/index.html")"
+  expect "vhost docroot kept" yes "$(contains "DocumentRoot /home/alice/public_html" "$(vhost example.com)")"
+  expect "vhost starts as CWP wrote it" "<VirtualHost 1.2.3.4:80>" "$(head -n 1 "$VHOSTS/example.com.conf")"
+  expect "vhost keeps one end" 1 "$(occurrences "</VirtualHost>" "$(vhost example.com)")"
+  expect "link point not made" no "$(lexists "$HOME_A/$LIVE")"
+  ensure_web example.com "$LIVE"
+  expect "second run" "0 {\"changed\":false,\"php_cli\":\"$PHP83_CLI\"}" "$CODE $RESULT"
+  expect "still one backup" 1 "$(backups | wc -l | tr -d ' ')"
+}
+
+test_main_domain_link_root_leaves_current_to_the_deployer_and_public_html_resolves_once_it_makes_it() {
+  cwp_vhost
+  cwp_placeholder
+  ensure_web example.com "$LIVE"
+  expect "exit" 0 "$CODE"
+  expect "current not made" no "$(lexists "$HOME_A/sites/live/current")"
+  expect "public_html linked" "$LIVE" "$(readlink "$HOME_A/public_html")"
+  expect "well-known beside the releases" yes "$(isdir "$HOME_A/sites/.well-known")"
+  mkdir -p "$HOME_A/sites/live/releases/one/public"
+  printf 'live' > "$HOME_A/sites/live/releases/one/public/index.html"
+  ln -sfn releases/one "$HOME_A/sites/live/current.tmp"
+  mv -T "$HOME_A/sites/live/current.tmp" "$HOME_A/sites/live/current"
+  expect "public_html serves the release" live "$(cat "$HOME_A/public_html/index.html")"
+  ensure_web example.com "$LIVE"
+  expect "rerun" "0 {\"changed\":false,\"php_cli\":\"$PHP83_CLI\"}" "$CODE $RESULT"
+}
+
+test_main_domain_with_a_two_component_link_root_docroot_keeps_well_known_in_the_home() {
+  cwp_vhost
+  ensure_web example.com current/public
+  expect "exit" 0 "$CODE"
+  expect "current not made" no "$(lexists "$HOME_A/current")"
+  expect "well-known in the home" yes "$(isdir "$HOME_A/.well-known")"
+  remove_web example.com
+  expect "well-known gone" no "$(exists "$HOME_A/.well-known")"
+}
+
+test_main_domain_with_customer_files_in_public_html_is_a_conflict_and_is_kept() {
+  cwp_vhost
+  cwp_placeholder
+  local original
+  original="$(cat "$VHOSTS/example.com.conf")"
+  printf 'mine' > "$HOME_A/public_html/shop.php"
+  ensure_web example.com "$LIVE"
+  expect "extra file" "$EXIT_CONFLICT" "$CODE"
+  rm "$HOME_A/public_html/shop.php"
+  printf 'my own page' > "$HOME_A/public_html/index.html"
+  ensure_web example.com "$LIVE"
+  expect "changed default page" "$EXIT_CONFLICT" "$CODE"
+  rm "$HOME_A/public_html/index.html"
+  mkdir -p "$HOME_A/public_html/cgi-bin"
+  : > "$HOME_A/public_html/cgi-bin/run.cgi"
+  ensure_web example.com "$LIVE"
+  expect "non-empty cgi-bin" "$EXIT_CONFLICT" "$CODE"
+  expect "still a directory" no "$(islink "$HOME_A/public_html")"
+  expect "files kept" yes "$(isfile "$HOME_A/public_html/cgi-bin/run.cgi")"
+  expect "no backup" "" "$(backups)"
+  expect "vhost untouched" "$original" "$(cat "$VHOSTS/example.com.conf")"
+  expect "no sites" no "$(exists "$HOME_A/sites")"
+  expect "no registry" no "$(exists "$REGISTRY")"
+}
+
+test_main_domain_accepts_an_empty_cgi_bin_and_autossl_tokens_as_placeholder() {
+  cwp_vhost
+  cwp_placeholder
+  mkdir -p "$HOME_A/public_html/cgi-bin" "$HOME_A/public_html/.well-known/acme-challenge"
+  : > "$HOME_A/public_html/.well-known/acme-challenge/token"
+  ensure_web example.com "$LIVE"
+  expect "exit" 0 "$CODE"
+  expect "linked" yes "$(islink "$HOME_A/public_html")"
+  expect "token kept in the backup" yes "$(isfile "$HOME_A/$(backups)/.well-known/acme-challenge/token")"
+}
+
+test_main_domain_already_linked_to_the_docroot_is_left_as_it_is() {
+  cwp_vhost
+  rmdir "$HOME_A/public_html"
+  ln -s "$LIVE" "$HOME_A/public_html"
+  ensure_web example.com "$LIVE"
+  expect "exit" 0 "$CODE"
+  expect "same link" "$LIVE" "$(readlink "$HOME_A/public_html")"
+  expect "no backup" "" "$(backups)"
+  expect "link not chowned" no "$(contains "$HOME_A/public_html" "$(calls)")"
+  rm "$HOME_A/public_html"
+  ln -s sites/other "$HOME_A/public_html"
+  ensure_web example.com "$LIVE"
+  expect "linked elsewhere" "$EXIT_CONFLICT" "$CODE"
+  expect "other link kept" sites/other "$(readlink "$HOME_A/public_html")"
+}
+
+test_main_domain_docroot_inside_public_html_is_a_conflict() {
+  cwp_vhost
+  ensure_web example.com public_html/app 8.3 0
+  expect "exit" "$EXIT_CONFLICT" "$CODE"
+  expect "still a directory" no "$(islink "$HOME_A/public_html")"
+}
+
+test_main_domain_shares_one_well_known_directory_for_autossl() {
+  cwp_vhost
+  ensure_web example.com "$LIVE"
+  expect "made" yes "$(isdir "$HOME_A/sites/.well-known")"
+  expect "mode 2750" 2750 "$(stat -c %a "$HOME_A/sites/.well-known")"
+  expect "owned by the account" yes "$(contains "chown -h $(stat -c %u "$HOME_A"):nobody $(realpath "$HOME_A")/sites/.well-known" "$(calls)")"
+  expect "registry" yes "$(contains "well_known_created=1" "$(cat "$REGISTRY/website.example.com")")"
+}
+
+test_main_domain_with_a_file_at_the_well_known_point_is_a_conflict() {
+  cwp_vhost
+  cwp_placeholder
+  mkdir -p "$HOME_A/sites"
+  : > "$HOME_A/sites/.well-known"
+  ensure_web example.com "$LIVE"
+  expect "exit" "$EXIT_CONFLICT" "$CODE"
+  expect "placeholder in place" "$TPL_PAGE" "$(cat "$HOME_A/public_html/index.html")"
+}
+
+test_main_domain_link_is_undone_when_the_apache_test_fails() {
+  cwp_vhost
+  cwp_placeholder
+  touch_marker fail-apache
+  ensure_web example.com "$LIVE"
+  expect "exit" "$EXIT_FAILED" "$CODE"
+  expect "directory again" no "$(islink "$HOME_A/public_html")"
+  expect "placeholder back" "$TPL_PAGE" "$(cat "$HOME_A/public_html/index.html")"
+  expect "no backup" "" "$(backups)"
+  expect "no well-known" no "$(exists "$HOME_A/sites/.well-known")"
+}
+
+test_remove_restores_the_placeholder_of_the_main_domain() {
+  cwp_vhost
+  cwp_placeholder
+  ensure_web example.com "$LIVE"
+  remove_web example.com
+  expect "result" '0 {"changed":true}' "$CODE $RESULT"
+  expect "directory again" no "$(islink "$HOME_A/public_html")"
+  expect "placeholder back" "$TPL_PAGE" "$(cat "$HOME_A/public_html/index.html")"
+  expect "no backup left" "" "$(backups)"
+  expect "well-known gone" no "$(exists "$HOME_A/sites/.well-known")"
+}
+
+test_remove_makes_an_empty_public_html_when_there_was_none() {
+  cwp_vhost
+  rmdir "$HOME_A/public_html"
+  ensure_web example.com "$LIVE"
+  expect "linked" yes "$(islink "$HOME_A/public_html")"
+  remove_web example.com
+  expect "empty directory" "yes no" "$(isdir "$HOME_A/public_html") $(islink "$HOME_A/public_html")"
+  expect "empty" "" "$(listdir "$HOME_A/public_html")"
+  expect "mode 750" 750 "$(stat -c %a "$HOME_A/public_html")"
+}
+
+test_remove_never_touches_a_public_html_that_is_not_its_link() {
+  cwp_vhost
+  cwp_placeholder
+  ensure_web example.com "$LIVE"
+  rm "$HOME_A/public_html"
+  mkdir "$HOME_A/public_html"
+  printf 'mine' > "$HOME_A/public_html/index.php"
+  remove_web example.com
+  expect "exit" 0 "$CODE"
+  expect "customer file kept" mine "$(cat "$HOME_A/public_html/index.php")"
+  expect "backup kept" 1 "$(backups | wc -l | tr -d ' ')"
+}
+
+test_a_subdomain_never_touches_public_html() {
+  cwp_vhost
+  cwp_placeholder
+  ensure_web preview.example.com sites/preview/current/public
+  expect "exit" 0 "$CODE"
+  expect "own vhost" "$MARKER" "$(head -n 1 "$VHOSTS/preview.example.com.conf")"
+  expect "public_html untouched" "no $TPL_PAGE" "$(islink "$HOME_A/public_html") $(cat "$HOME_A/public_html/index.html")"
+  expect "no well-known" no "$(exists "$HOME_A/sites/.well-known")"
+  expect "no main_link" yes "$(contains "main_link=0" "$(cat "$REGISTRY/website.preview.example.com")")"
 }
 
 # ----------------------------------------------------------------------------- database cases

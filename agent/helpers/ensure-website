@@ -3,13 +3,19 @@
 #       The hostname must be the account's own CWP domain or a subdomain of it. The docroot directory is created owned by
 #       the account (group nobody, setgid, so Apache can read static files). With a php version the account gets a
 #       php-fpm pool for it and the vhost a marked handler block; with link_root the pool also gets the lines a
-#       symlink switch behind Apache needs. A vhost CWP made (the main domain) is kept as it is and only
+#       symlink switch behind Apache needs, and the docroot's parent directory is the symlink the deployer switches (the
+#       link point), which is never created here, only the directories above it. A vhost CWP made (the main domain) is kept as it is and only
 #       gets the handler; a vhost for any other hostname is written by this helper, marked as its own.
+#       For the main domain with another docroot, public_html becomes a symlink to the docroot: a public_html holding
+#       only CWP's placeholder is moved to public_html.hostpanel-bak-<UTC time>, and <first docroot dir>/.well-known is
+#       created for AutoSSL tokens, which the deployer links into every release.
 #       Idempotent. Every edited file is copied first; both configurations are tested before a graceful reload and
 #       everything is restored when a test fails.
 # Usage (root, called by hostpanel-ssh-key-agent): ensure-website <account> <hostname> <docroot> <php|""> <link_root 0|1>
 # Exit: 0 done, 2 bad arguments, 3 not the account's (hostname, vhost or docroot), 4 conflict (vhost serves another
-#       document root; with link_root, anything at the link point that is not a symlink), 5 php version not installed,
+#       document root; with link_root, anything at the link point (the docroot's parent) that is not a
+#       symlink, except an empty directory an earlier version made; for the main domain, a
+#       public_html holding the account's own files or linked elsewhere), 5 php version not installed,
 #       other = failed. Prints one `RESULT {"changed":true|false[,"php_cli":"/abs/php"]}` line; php_cli is there when a
 #       php version was asked for.
 set -euo pipefail
@@ -37,17 +43,30 @@ TARGET="$(realpath -m -- "$HOME_DIR/$DOCROOT")"
 hp_docroot_allowed "$TARGET" || hp_die "$EXIT_BAD_ARGS" "docroot not allowed"
 DOCROOT_L="$HOME_L/$DOCROOT"
 
-# With link_root the last component is the link point: the deployer makes it as a symlink, so it is never created here
-# and the directories to create are those of its parent. Anything at the link point that is not a symlink (a directory
-# of the account's own, a file) is a conflict and is never removed.
+# With link_root the docroot's parent directory is the link point: the deployer makes it as a symlink and switches it
+# (`current` of `sites/live/current/public`), so the helper never creates it nor anything below it; it creates only the
+# directories above it. At least two components are needed, the link point and what lies below it. Anything at the link
+# point that is not a symlink is a conflict and is never removed, except an empty directory this helper made itself in
+# an earlier version, which treated the last component as the link point: the registry holds the same docroot with
+# link_root, and rmdir removes a directory only while it is empty (HEAL_LINK_POINT).
 CREATE_BASE="$TARGET"
+LINK_POINT_L=""; HEAL_LINK_POINT=0
 if [ "$LINK" = 1 ]; then
-  CREATE_BASE="$(realpath -m -- "$HOME_DIR/$(dirname -- "$DOCROOT")")"
+  [[ "$DOCROOT" == */* ]] || hp_die "$EXIT_BAD_ARGS" "link_root needs a docroot of at least two directories"
+  LINK_POINT_L="$(dirname -- "$DOCROOT")"
+  CREATE_BASE="$(realpath -m -- "$HOME_DIR/$(dirname -- "$LINK_POINT_L")")"
   [ "$CREATE_BASE" = "$HOME_REAL" ] || hp_docroot_allowed "$CREATE_BASE" || hp_die "$EXIT_BAD_ARGS" "docroot not allowed"
-  if { [ -e "$HOME_DIR/$DOCROOT" ] || [ -L "$HOME_DIR/$DOCROOT" ]; } && [ ! -L "$HOME_DIR/$DOCROOT" ]; then
-    hp_die "$EXIT_CONFLICT" "$DOCROOT exists and is not a symlink"
+  LINK_POINT="$HOME_DIR/$LINK_POINT_L"
+  if [ ! -L "$LINK_POINT" ] && [ -e "$LINK_POINT" ]; then
+    if [ -d "$LINK_POINT" ] && [ -z "$(ls -A -- "$LINK_POINT")" ] \
+      && [ "$(hp_reg_get website "$HOSTN" docroot)" = "$DOCROOT" ] && [ "$(hp_reg_get website "$HOSTN" link_root)" = 1 ]; then
+      HEAL_LINK_POINT=1
+    else
+      hp_die "$EXIT_CONFLICT" "$LINK_POINT_L exists and is not a symlink"
+    fi
   fi
 fi
+
 
 NN=""; FPM_L=""; FPM=""; POOL=""; SOCK=""; PHP_CLI=""
 if [ -n "$PHP" ]; then
@@ -60,21 +79,67 @@ if [ -n "$PHP" ]; then
   SOCK="$FPM_L/usr/var/sockets/$ACCOUNT.sock"
 fi
 
-# Refuse before changing anything: every vhost for this hostname must be the account's and serve this docroot.
+# Refuse before changing anything: every vhost for this hostname must be the account's and serve this docroot. The one
+# exception is the vhost CWP made for the account's main domain: CWP renders it again whenever it rebuilds vhosts, so
+# it is never edited to serve another directory. Its document root, public_html, is made a symlink to the requested one
+# instead (MAIN_LINK), as long as the requested one is not inside public_html.
+MAIN_LINK=0
+PUBLIC_HTML="$HOME_DIR/public_html"
 for f in $(hp_vhost_files "$HOSTN"); do
   owner="$(hp_vhost_account "$f")"
   [ "$owner" = "$ACCOUNT" ] || hp_die "$EXIT_NOT_OWNED" "$(basename "$f") belongs to another account"
-  hp_is_managed "$f" || [ "$(hp_vhost_docroot "$f")" = "$DOCROOT_L" ] \
-    || hp_die "$EXIT_CONFLICT" "$(basename "$f") serves another document root"
+  if hp_is_managed "$f" || [ "$(hp_vhost_docroot "$f")" = "$DOCROOT_L" ]; then
+    continue
+  fi
+  if [ "$HOSTN" = "$DOMAIN" ] && [ "$(hp_vhost_docroot "$f")" = "$HOME_L/public_html" ] \
+    && [[ "$DOCROOT" != public_html/* ]] && [ "$TARGET" != "$HOME_REAL/public_html" ] \
+    && [[ "$TARGET" != "$HOME_REAL/public_html/"* ]]; then
+    MAIN_LINK=1
+    continue
+  fi
+  hp_die "$EXIT_CONFLICT" "$(basename "$f") serves another document root"
 done
+
+# With MAIN_LINK, public_html must be our symlink already, missing, or hold only CWP's placeholder (moved aside, never
+# deleted). The customer's own files in it are a conflict. Releases switched under the docroot keep no state, so the
+# HTTP-01 tokens AutoSSL writes to public_html/.well-known need a directory that outlives them: WELL_KNOWN, beside the
+# releases (the first directory of the docroot), which the deployer links into each release (see the README).
+PH_STATE=""; WELL_KNOWN=""; WELL_KNOWN_L=""
+if [ "$MAIN_LINK" = 1 ]; then
+  if [ -L "$PUBLIC_HTML" ]; then
+    [ "$(readlink -- "$PUBLIC_HTML")" = "$DOCROOT" ] \
+      || hp_die "$EXIT_CONFLICT" "public_html is a symlink to another directory"
+    PH_STATE=linked
+  elif [ -d "$PUBLIC_HTML" ]; then
+    hp_public_html_is_placeholder "$PUBLIC_HTML" \
+      || hp_die "$EXIT_CONFLICT" "public_html holds the account's own files; move them out of it to serve $DOCROOT there"
+    PH_STATE=placeholder
+  elif [ -e "$PUBLIC_HTML" ]; then
+    hp_die "$EXIT_CONFLICT" "public_html is not a directory"
+  else
+    PH_STATE=missing
+  fi
+  WELL_KNOWN_L="$(hp_well_known_rel "$DOCROOT" "$LINK")"
+  WELL_KNOWN="$(realpath -m -- "$HOME_DIR/$WELL_KNOWN_L")"
+  hp_docroot_allowed "$WELL_KNOWN" || hp_die "$EXIT_BAD_ARGS" "docroot not allowed"
+  if { [ -e "$HOME_DIR/$WELL_KNOWN_L" ] || [ -L "$HOME_DIR/$WELL_KNOWN_L" ]; } && { [ -L "$HOME_DIR/$WELL_KNOWN_L" ] || [ ! -d "$HOME_DIR/$WELL_KNOWN_L" ]; }; then
+    hp_die "$EXIT_CONFLICT" "$WELL_KNOWN_L exists and is not a directory"
+  fi
+fi
 
 hp_guard
 CHANGED=0; VHOST_CHANGED=0; POOL_CHANGED=0
 
 # 1. Document root: missing directories are created owned by the account, group nobody, setgid. With link_root the
-#    link point is never created and the directories of its parent are (see CREATE_BASE).
+#    link point (the docroot's parent) and what is below it are never created, the directories above it are (see
+#    CREATE_BASE); an empty link point an earlier version made is removed first.
 DOCROOT_CREATED="$(hp_reg_get website "$HOSTN" docroot_created)"; DOCROOT_CREATED="${DOCROOT_CREATED:-0}"
 OWNER_UID="$(stat -c '%u' "$HOME_REAL")"
+if [ "$HEAL_LINK_POINT" = 1 ]; then
+  rmdir -- "$HOME_DIR/$LINK_POINT_L"
+  CHANGED=1
+  hp_say "empty $LINK_POINT_L removed, the deployer makes it as a symlink"
+fi
 PARTS=()
 if [ "$CREATE_BASE" != "$HOME_REAL" ]; then
   IFS=/ read -r -a PARTS <<< "${CREATE_BASE#"$HOME_REAL"/}"
@@ -93,6 +158,39 @@ for i in "${!PARTS[@]}"; do
   CHANGED=1
   hp_say "created ${PARTS[$i]}"
 done
+
+# 1b. Main domain (MAIN_LINK): public_html becomes a symlink, relative so it holds inside a jail's bind mount of the home
+#     too, owned by the account because CWP's vhosts follow links only with SymLinksIfOwnerMatch. A placeholder
+#     public_html is renamed, keeping its owner and group, and remove-website renames it back. The shared .well-known
+#     directory is created like the docroot directories.
+PH_BACKUP="$(hp_reg_get website "$HOSTN" public_html_backup)"
+WELL_KNOWN_CREATED="$(hp_reg_get website "$HOSTN" well_known_created)"; WELL_KNOWN_CREATED="${WELL_KNOWN_CREATED:-0}"
+if [ "$MAIN_LINK" = 1 ]; then
+  if [ "$PH_STATE" != linked ]; then
+    PH_GROUP="$WEB_GROUP"
+    if [ "$PH_STATE" = placeholder ]; then
+      PH_GROUP="$(stat -c '%g' "$PUBLIC_HTML")"
+      PH_BACKUP="$PUBLIC_HTML_BAK$(date -u +%Y%m%dT%H%M%SZ)"
+      [ ! -e "$HOME_DIR/$PH_BACKUP" ] && [ ! -L "$HOME_DIR/$PH_BACKUP" ] || hp_die 1 "$PH_BACKUP exists already"
+      mv -T -- "$PUBLIC_HTML" "$HOME_DIR/$PH_BACKUP"
+      hp_track_move "$HOME_DIR/$PH_BACKUP" "$PUBLIC_HTML"
+      hp_say "public_html moved to $PH_BACKUP"
+    fi
+    hp_backup "$PUBLIC_HTML"
+    ln -s -- "$DOCROOT" "$PUBLIC_HTML"
+    "$BIN/chown" -h "$OWNER_UID:$PH_GROUP" "$PUBLIC_HTML"
+    CHANGED=1
+    hp_say "public_html linked to $DOCROOT"
+  fi
+  if [ ! -d "$HOME_DIR/$WELL_KNOWN_L" ]; then
+    mkdir -- "$WELL_KNOWN"
+    hp_track_dir "$WELL_KNOWN"
+    "$BIN/chown" -h "$OWNER_UID:$WEB_GROUP" "$WELL_KNOWN"
+    chmod 2750 "$WELL_KNOWN"
+    WELL_KNOWN_CREATED=1; CHANGED=1
+    hp_say "created $WELL_KNOWN_L"
+  fi
+fi
 
 # 2. php-fpm pool for the account at this version (marked when this helper wrote it).
 if [ -n "$PHP" ]; then
@@ -199,7 +297,8 @@ if [ -n "$PHP" ] && [ "$POOL_CHANGED" = 1 ] && ! hp_fpm_test "$NN"; then
 fi
 DIRTY=0
 hp_reg_write website "$HOSTN" "docroot=$DOCROOT" "php=$NN" "link_root=$LINK" \
-  "docroot_created=$DOCROOT_CREATED" "webconf_created=$WEBCONF_CREATED"
+  "docroot_created=$DOCROOT_CREATED" "webconf_created=$WEBCONF_CREATED" "main_link=$MAIN_LINK" \
+  "public_html_backup=$PH_BACKUP" "well_known_created=$WELL_KNOWN_CREATED"
 if [ "$POOL_CHANGED" = 1 ]; then
   "$BIN/systemctl" reload "php-fpm$NN"
   hp_say "php-fpm$NN reloaded"
