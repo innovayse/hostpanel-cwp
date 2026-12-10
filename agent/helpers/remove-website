@@ -6,6 +6,7 @@
 #       registry says this helper created them (the directory only when empty; the customer's files are never removed).
 #       For the main domain, public_html is turned back into a directory (the newest public_html.hostpanel-bak-*, or an
 #       empty one) only while it is still the symlink ensure-website made.
+#       A DNS record ensure-website added to a zone of CWP's named (registry dns_created) is removed and the zone reloaded.
 #       A hostname the agent has no record of, whose vhost exists, is refused. Idempotent: nothing left to remove is
 #       a success with changed=false. Config is tested before the graceful reload and restored if a test fails.
 # Usage (root, called by hostpanel-ssh-key-agent): remove-website <account> <hostname>
@@ -84,6 +85,23 @@ if [ "$WEBCONF_CREATED" = 1 ] && hp_remove_file "$HOME_DIR/.conf/webservers/$HOS
   hp_say "cwp webserver record removed"
 fi
 
+# 3b. The DNS record ensure-website added to a zone of CWP's named, only its own tagged lines, then the serial is raised
+#     and the zone checked. The zone name comes from the registry and is used only when the hostname lies under it.
+ZONE_CHANGED=0
+DNS_ZONE="$(hp_reg_get website "$HOSTN" dns_zone)"
+if [ "$(hp_reg_get website "$HOSTN" dns_created)" = 1 ] && [[ "$DNS_ZONE" =~ $HOSTNAME_RE ]] \
+  && [[ "$HOSTN" == *".$DNS_ZONE" ]] && hp_dns_present && [ -f "$NAMED_DIR/$DNS_ZONE.db" ] && [ ! -L "$NAMED_DIR/$DNS_ZONE.db" ]; then
+  ZONE_FILE="$NAMED_DIR/$DNS_ZONE.db"
+  hp_zone_strip_own "$ZONE_FILE" "${HOSTN%."$DNS_ZONE"}" "$HOSTN" > "$WORK/zone.stripped"
+  if ! cmp -s "$WORK/zone.stripped" "$ZONE_FILE"; then
+    hp_zone_bump_serial "$WORK/zone.stripped" "$WORK/zone.final" || hp_die 1 "no SOA serial in $DNS_ZONE.db"
+    hp_replace "$WORK/zone.final" "$ZONE_FILE" || true
+    hp_zone_test "$DNS_ZONE" "$ZONE_FILE" || hp_die 1 "named-checkzone $DNS_ZONE failed, restored"
+    ZONE_CHANGED=1
+    hp_say "dns record removed from $DNS_ZONE"
+  fi
+fi
+
 # 4. Tests before the reload; a failure restores every edited file.
 if [ "$VHOST_CHANGED" = 1 ] && ! hp_apache_test; then
   hp_die 1 "apachectl -t failed, restored"
@@ -140,5 +158,9 @@ fi
 if [ "$VHOST_CHANGED" = 1 ]; then
   "$APACHECTL" graceful
   hp_say "apache graceful"
+fi
+if [ "$ZONE_CHANGED" = 1 ]; then
+  hp_zone_reload "$DNS_ZONE"
+  hp_say "named zone $DNS_ZONE reloaded"
 fi
 hp_result '{"changed":true}'

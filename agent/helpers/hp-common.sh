@@ -15,6 +15,10 @@ BIN="$ROOT/usr/bin"
 STATE="$ROOT/var/lib/hostpanel-ssh-key-agent"
 VHOSTS="$ROOT/usr/local/apache/conf.d/vhosts"
 APACHECTL="$ROOT/usr/local/apache/bin/apachectl"
+NAMED_DIR="$ROOT/var/named"
+RNDC="$ROOT/usr/sbin/rndc"
+CHECKZONE="$ROOT/usr/sbin/named-checkzone"
+DNS_TAG="; #hostpanel-ssh-key-agent"
 FPM_PREFIX="/opt/alt/php-fpm"
 CLI_PREFIX="/opt/alt/php"
 MARKER="# hostpanel-ssh-key-agent managed"
@@ -231,6 +235,72 @@ hp_insert_handler() {
 # hp_apache_test / hp_fpm_test <nn>: the configuration tests every change must pass before a reload.
 hp_apache_test() { "$APACHECTL" -t >/dev/null 2>&1; }
 hp_fpm_test() { "$ROOT$FPM_PREFIX$1/usr/sbin/php-fpm" -t -y "$ROOT$FPM_PREFIX$1/usr/etc/php-fpm.conf" >/dev/null 2>&1; }
+
+# ----------------------------------------------------------------------------- CWP's own DNS (BIND)
+# CWP runs named and keeps one zone per domain in /var/named/<zone>.db. A record this helper adds carries DNS_TAG and
+# the hostname at the end of its line, so remove-website takes back only its own line.
+
+# hp_dns_present: named's tools are installed (CWP's DNS runs on this server).
+hp_dns_present() { [ -x "$RNDC" ] && [ -x "$CHECKZONE" ] && [ -d "$NAMED_DIR" ]; }
+
+# hp_dns_zone <hostname> <domain>: the longest zone with a zone file that the hostname is a strict subdomain of and that
+# is the domain or lies under it (so it is the account's). Prints nothing when there is none.
+hp_dns_zone() {
+  local name="$1" zone
+  while [[ "$name" == *.* ]]; do
+    zone="${name#*.}"
+    { [ "$zone" = "$2" ] || [[ "$zone" == *".$2" ]]; } || return 0
+    if [ -f "$NAMED_DIR/$zone.db" ] && [ ! -L "$NAMED_DIR/$zone.db" ]; then
+      printf '%s' "$zone"
+      return 0
+    fi
+    name="$zone"
+  done
+}
+
+# hp_zone_apex <file> <zone> <A|AAAA>: the addresses of the zone apex of that type, one per line.
+hp_zone_apex() {
+  awk -v apex="$2." -v type="$3" '
+    /^[[:space:]]*;/ || /^[[:space:]]/ { next }
+    tolower($1) == "@" || tolower($1) == tolower(apex) {
+      for (i = 2; i < NF; i++) if (toupper($i) == "IN") { if (toupper($(i + 1)) == type) print $(i + 2); break }
+    }' "$1"
+}
+
+# hp_zone_has_name <file> <zone> <relative name>: the zone holds any record for that name.
+hp_zone_has_name() {
+  awk -v rel="$3" -v fq="$3.$2." '
+    /^[[:space:]]*;/ || /^[[:space:]]/ { next }
+    tolower($1) == tolower(rel) || tolower($1) == tolower(fq) { found = 1 }
+    END { exit !found }' "$1"
+}
+
+# hp_zone_bump_serial <in> <out>: copies the zone with the SOA serial raised the way CWP writes it, YYYYMMDDnn (today's
+# date and a counter; a serial already at or past today is raised by one). Fails when the serial line is not found.
+hp_zone_bump_serial() {
+  awk -v today="$(date -u +%Y%m%d)" '
+    !done && $0 ~ /^[[:space:]]*[0-9]+[[:space:]]*;[[:space:]]*serial/ {
+      match($0, /[0-9]+/)
+      old = substr($0, RSTART, RLENGTH) + 0
+      new = today * 100 + 1
+      if (old >= new) new = old + 1
+      $0 = substr($0, 1, RSTART - 1) sprintf("%.0f", new) substr($0, RSTART + RLENGTH)
+      done = 1
+    }
+    { print }
+    END { exit !done }' "$1" > "$2"
+}
+
+# hp_zone_strip_own <file> <relative name> <hostname>: the zone without the lines this helper added for the hostname.
+hp_zone_strip_own() {
+  awk -v rel="$2" -v tag="$DNS_TAG $3" '
+    $1 == rel && length($0) >= length(tag) && substr($0, length($0) - length(tag) + 1) == tag { next }
+    { print }' "$1"
+}
+
+# hp_zone_test <zone> <file> / hp_zone_reload <zone>: named-checkzone before, rndc reload of that one zone after.
+hp_zone_test() { "$CHECKZONE" -q "$1" "$2" >/dev/null 2>&1; }
+hp_zone_reload() { "$RNDC" reload "$1" >/dev/null; }
 
 # hp_php_versions: the installed PHP versions as "N.N<TAB>/abs/path/to/php", one per line, sorted (/opt/alt/php-fpm83 is
 # 8.3). A version counts when its php-fpm binary and a CLI binary are both there. The CLI is the one CWP's PHP-FPM
