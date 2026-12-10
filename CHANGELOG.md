@@ -6,6 +6,12 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.10]
+
+### Fixed
+
+- `ensure-website` waits an hour (`TLS_RETRY_AFTER`) after a failed certificate issue for a hostname before it asks acme.sh again; the time is kept as `tls_failed_at` in the registry and cleared once a certificate is issued. Before, every call retried at once, so repeated calls while the DNS record was not yet visible could reach Let's Encrypt's limit on failed validations for the hostname. Rerun the install command on the server to get the fix.
+
 ## [1.4.9]
 
 ### Fixed
