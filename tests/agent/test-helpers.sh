@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Tests the CWP helpers of the SSH key agent profile (agent/helpers): ensure-website, remove-website, ensure-database,
-# remove-database and php-versions.
+# remove-database, php-versions and jail-extras.
 #
 # The helpers run for real, one process each, the way the agent runs them, against a stand-in server tree in a
 # temporary directory (HP_ROOT) with fake tools, so no root and no real Apache, php-fpm or MySQL is needed. A helper
@@ -289,6 +289,44 @@ test_php_versions_reads_the_cli_cwp_installs_next_to_php_fpm() {
   expect "listing" "0 $(printf '8.3\t/opt/alt/php-fpm83/usr/bin/php\n8.4\t/opt/alt/php-fpm84/usr/bin/php')" "$CODE $OUT"
   ensure_web
   expect "ensure reports the php-fpm CLI" '0 {"changed":true,"php_cli":"/opt/alt/php-fpm83/usr/bin/php"}' "$CODE $RESULT"
+}
+
+# fake_php_cli <nn>: a CLI in CWP's php-fpm tree that answers the directories jail-extras asks it for, all present.
+fake_php_cli() {
+  local base="/opt/alt/php-fpm$1/usr"
+  mkdir -p "$R$base/etc" "$R$base/etc/php.d" "$R$base/lib64/php/modules"
+  write_executable "$R$base/bin/php" "#!/bin/sh
+printf '%s\n' $base/etc $base/etc/php.d $base/lib64/php/modules
+"
+}
+
+test_jail_extras_lists_each_php_cli_with_its_dirs_and_the_installed_tools() {
+  write_executable "$R/opt/alt/php-fpm84/usr/sbin/php-fpm" "$FAKE_PHP_FPM"
+  fake_php_cli 83
+  fake_php_cli 84
+  write_executable "$R/usr/bin/tar" "$FAKE_LOGGER"
+  mkdir -p "$R/etc/pki/tls/certs"
+  : > "$R/etc/pki/tls/certs/ca-bundle.crt"
+  run jail-extras /etc/pki/tls/certs
+  expect "exit" 0 "$CODE"
+  local path
+  for path in /usr/bin/tar /usr/bin/mysql \
+    /opt/alt/php-fpm83/usr/bin/php /opt/alt/php-fpm83/usr/etc /opt/alt/php-fpm83/usr/etc/php.d \
+    /opt/alt/php-fpm83/usr/lib64/php/modules \
+    /opt/alt/php-fpm84/usr/bin/php /opt/alt/php-fpm84/usr/etc /opt/alt/php-fpm84/usr/etc/php.d \
+    /opt/alt/php-fpm84/usr/lib64/php/modules /etc/pki/tls/certs/ca-bundle.crt; do
+    expect "lists $path" 1 "$(printf '%s\n' "$OUT" | grep -c -x -F -- "$path")"
+  done
+  expect "no missing tool" 0 "$(printf '%s\n' "$OUT" | grep -c -x -F -- /usr/bin/rsync)"
+  expect "no HP_ROOT" no "$(contains "$R" "$OUT")"
+}
+
+test_jail_extras_refuses_a_bad_trust_directory() {
+  run jail-extras relative/dir
+  expect "relative" "$EXIT_BAD_ARGS" "$CODE"
+  run jail-extras /etc/../root
+  expect "dot-dot" "$EXIT_BAD_ARGS" "$CODE"
+  expect "nothing listed" "" "$OUT"
 }
 
 test_a_php_version_without_its_cli_is_refused() {

@@ -6,6 +6,12 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.5]
+
+### Fixed
+
+- The SSH key agent profile now has a `jail-extras` helper, as the agent's generic Linux profile does. Without it the agent copied no PHP CLI into a customer's Jailkit jail on a CWP server, so a deploy over SSH (for example of an AI-built site) failed with "missing on the hosting account: /opt/alt/php-fpm85/usr/bin/php". The helper lists, read only, the installed deploy tools, every PHP CLI that `php-versions` offers (`/opt/alt/php-fpm<NN>/usr/bin/php`, or `/opt/alt/php<NN>/usr/bin/php`) with its ini, additional ini and extension directories, and the CA bundle in the trust directories the agent passes; the agent copies them into each jail. Rerun the install command on the server to get the helper; the next enrolment fills the jails.
+
 ## [1.4.4]
 
 ### Fixed

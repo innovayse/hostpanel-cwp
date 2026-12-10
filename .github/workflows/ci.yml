@@ -83,5 +83,5 @@ jobs:
           test -f LICENSE
           test -f agent/profile.conf
           test -x agent/helpers/ensure-website
-          test "$(ls -1 agent/helpers | wc -l)" -eq 7
+          test "$(ls -1 agent/helpers | wc -l)" -eq 8
           test -f Innovayse.Hostpanel.Plugins.Cwp.dll
