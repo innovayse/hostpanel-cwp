@@ -1147,10 +1147,19 @@ test_tls_failure_keeps_the_website_on_http_and_retries() {
   expect "no ssl vhost" no "$(exists "$(ssl_vhost)")"
   expect "no install" no "$(contains "--install-cert" "$(calls)")"
   expect "registry" yes "$(contains "tls_created=0" "$(cat "$REGISTRY/website.app.example.com")")"
+  expect "failure time noted" yes "$(grep -qE '^tls_failed_at=[0-9]+$' "$REGISTRY/website.app.example.com" && echo yes || echo no)"
   rm -f "$R/fail-acme"
+  local issues
+  issues="$(calls | grep -c -- "--issue" || true)"
   ensure_web
-  expect "retry" "0 {\"changed\":true,\"php_cli\":\"$PHP83_CLI\"}" "$CODE $RESULT"
+  expect "no retry within the wait" "$issues" "$(calls | grep -c -- "--issue" || true)"
+  expect "still no ssl vhost" no "$(exists "$(ssl_vhost)")"
+  sed -i 's/^tls_failed_at=.*/tls_failed_at=1/' "$REGISTRY/website.app.example.com"
+  ensure_web
+  expect "retry after the wait" "0 {\"changed\":true,\"php_cli\":\"$PHP83_CLI\"}" "$CODE $RESULT"
   expect "ssl vhost" yes "$(isfile "$(ssl_vhost)")"
+  expect "failure time cleared" yes "$(contains "tls_failed_at=" "$(cat "$REGISTRY/website.app.example.com")")"
+  expect "no failure time left" no "$(grep -qE '^tls_failed_at=[0-9]' "$REGISTRY/website.app.example.com" && echo yes || echo no)"
 }
 
 test_tls_apache_failure_removes_the_ssl_vhost_only() {

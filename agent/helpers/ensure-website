@@ -268,6 +268,8 @@ ADDR443="$(hp_vhost_addr "$VHOSTS/$DOMAIN.ssl.conf" 443)"; ADDR443="${ADDR443:-$
 CERT_L="$CERT_DIR_L/$HOSTN.cert"; KEY_L="$KEY_DIR_L/$HOSTN.key"; BUNDLE_L="$CERT_DIR_L/$HOSTN.bundle"
 CERT="$ROOT$CERT_L"; KEY="$ROOT$KEY_L"; BUNDLE="$ROOT$BUNDLE_L"
 TLS_CREATED="$(hp_reg_get website "$HOSTN" tls_created)"; TLS_CREATED="${TLS_CREATED:-0}"
+TLS_FAILED_AT="$(hp_reg_get website "$HOSTN" tls_failed_at)"
+[[ "$TLS_FAILED_AT" =~ ^[0-9]{1,12}$ ]] || TLS_FAILED_AT=""
 
 # render_vhost <file> <out>: the full content the file should have: a managed (or new) file is rendered from the
 # template of its kind (<host>.conf on :80, <host>.ssl.conf on :443 with the certificate CWP's layout keeps for the
@@ -363,7 +365,7 @@ save_registry() {
   hp_reg_write website "$HOSTN" "docroot=$DOCROOT" "php=$NN" "link_root=$LINK" \
     "docroot_created=$DOCROOT_CREATED" "webconf_created=$WEBCONF_CREATED" "main_link=$MAIN_LINK" \
     "public_html_backup=$PH_BACKUP" "well_known_created=$WELL_KNOWN_CREATED" "dns_created=$DNS_CREATED" "dns_zone=$DNS_ZONE" \
-    "tls_created=$TLS_CREATED"
+    "tls_created=$TLS_CREATED" "tls_failed_at=$TLS_FAILED_AT"
 }
 save_registry
 if [ "$POOL_CHANGED" = 1 ]; then
@@ -385,14 +387,18 @@ fi
 #    certificates; root's acme.sh cron renews it from the same home. Then a managed <host>.ssl.conf is written. A
 #    failed issue (DNS not there yet, a rate limit) leaves the website on http and is tried again on the next run; it
 #    never fails the call. A certificate file this helper did not install is never replaced, and a CWP-made ssl vhost
-#    is left alone.
+#    is left alone. After a failed issue the next try waits TLS_RETRY_AFTER seconds (tls_failed_at in the registry), so
+#    repeated calls while DNS is not there yet stay far below Let's Encrypt's limit on failed validations.
 SSL_VHOST="$VHOSTS/$HOSTN.ssl.conf"
+NOW="$(date +%s)"
 if [ "$HOSTN" != "$DOMAIN" ] && hp_acme_present && { [ ! -e "$SSL_VHOST" ] || hp_is_managed "$SSL_VHOST"; }; then
   CERT_OK=0
   if hp_cert_valid "$CERT" "$KEY" "$HOSTN"; then
     CERT_OK=1
   elif [ "$TLS_CREATED" != 1 ] && { [ -e "$CERT" ] || [ -L "$CERT" ] || [ -e "$KEY" ] || [ -L "$KEY" ] || [ -e "$BUNDLE" ] || [ -L "$BUNDLE" ]; }; then
     hp_say "a certificate for $HOSTN exists that this helper did not install, tls left alone"
+  elif [ -n "$TLS_FAILED_AT" ] && [ "$NOW" -ge "$TLS_FAILED_AT" ] && [ $((NOW - TLS_FAILED_AT)) -lt "$TLS_RETRY_AFTER" ]; then
+    hp_say "issuing a certificate for $HOSTN failed less than $TLS_RETRY_AFTER s ago, http only, tried again later"
   else
     FORCE=()
     [ "$TLS_CREATED" != 1 ] || FORCE=(--force)
@@ -401,7 +407,7 @@ if [ "$HOSTN" != "$DOMAIN" ] && hp_acme_present && { [ ! -e "$SSL_VHOST" ] || hp
       </dev/null >/dev/null 2>&1 || ISSUE_RC=$?
     # acme.sh exits 2 when the certificate in its home is still valid and needs no new issue.
     if [ "$ISSUE_RC" = 0 ] || [ "$ISSUE_RC" = 2 ]; then
-      TLS_CREATED=1
+      TLS_CREATED=1; TLS_FAILED_AT=""
       save_registry
       if "$ACME" --install-cert -d "$HOSTN" --ecc --home "$ACME_HOME" --cert-file "$CERT" --key-file "$KEY" \
         --ca-file "$BUNDLE" --reloadcmd "$APACHECTL graceful" </dev/null >/dev/null 2>&1 \
@@ -419,7 +425,9 @@ if [ "$HOSTN" != "$DOMAIN" ] && hp_acme_present && { [ ! -e "$SSL_VHOST" ] || hp
         hp_say "installing the certificate for $HOSTN failed, http only, tried again next run"
       fi
     else
-      hp_say "issuing a certificate for $HOSTN failed (acme.sh exit $ISSUE_RC), http only, tried again next run"
+      TLS_FAILED_AT="$NOW"
+      save_registry
+      hp_say "issuing a certificate for $HOSTN failed (acme.sh exit $ISSUE_RC), http only, tried again after $TLS_RETRY_AFTER s"
     fi
   fi
   if [ "$CERT_OK" = 1 ] && [ ! -e "$SSL_VHOST" ]; then

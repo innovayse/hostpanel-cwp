@@ -29,6 +29,8 @@ CERT_DIR_L="/etc/pki/tls/certs"
 KEY_DIR_L="/etc/pki/tls/private"
 # A certificate that expires within this many seconds is issued again (14 days).
 CERT_MIN_LIFE=1209600
+# Seconds a hostname waits after a failed certificate issue before ensure-website tries again.
+TLS_RETRY_AFTER=3600
 FPM_PREFIX="/opt/alt/php-fpm"
 CLI_PREFIX="/opt/alt/php"
 MARKER="# hostpanel-ssh-key-agent managed"
