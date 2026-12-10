@@ -15,6 +15,7 @@ public sealed class AgentPackageTests
         "ensure-database",
         "ensure-website",
         "hp-common.sh",
+        "jail-extras",
         "php-versions",
         "remove-database",
         "remove-website",
