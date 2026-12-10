@@ -1101,7 +1101,7 @@ test_tls_is_issued_and_an_ssl_vhost_written() {
   expect "result" "0 {\"changed\":true,\"php_cli\":\"$PHP83_CLI\"}" "$CODE $RESULT"
   local c text
   c="$(calls)"
-  expect "issued" yes "$(contains "acme.sh --issue -d app.example.com -w $R/usr/local/apache/autossl_tmp/ --home $R/root/.acme.sh/cwp_certs --keylength ec-384" "$c")"
+  expect "issued" yes "$(contains "acme.sh --issue --server letsencrypt -d app.example.com -w $R/usr/local/apache/autossl_tmp/ --home $R/root/.acme.sh/cwp_certs --keylength ec-384" "$c")"
   expect "not forced" no "$(contains "--force" "$c")"
   expect "installed" yes "$(contains "--cert-file $CERTS/app.example.com.cert --key-file $KEYS/app.example.com.key --ca-file $CERTS/app.example.com.bundle --reloadcmd $R/usr/local/apache/bin/apachectl graceful" "$c")"
   expect "key mode" 640 "$(stat -c %a "$KEYS/app.example.com.key")"
