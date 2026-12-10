@@ -77,9 +77,18 @@ echo "$(basename "$0") $*" >> "$HP_ROOT/calls.log"
 FAKE_PHP_CLI='#!/bin/sh
 exit 0
 '
-FAKE_OPENSSL="#!/bin/sh
-echo $PASSWORD
-"
+# `rand` prints the fixed password; `x509` reads a fake certificate (lines host=<name>, and `expiring` when it
+# expires soon) for -checkend and -checkhost the way OpenSSL answers.
+FAKE_OPENSSL='#!/bin/sh
+if [ "$1" = x509 ]; then
+  case "$*" in
+    *-checkend*) if grep -qx expiring "$3"; then exit 1; fi; exit 0 ;;
+    *-checkhost*) if grep -qx "host=$6" "$3"; then echo "Hostname $6 does match certificate"; else echo "Hostname $6 does NOT match certificate"; fi; exit 0 ;;
+  esac
+  exit 1
+fi
+echo '"$PASSWORD"'
+'
 # Knows just the statements the helpers send: the CWP domain lookup, the two existence checks and create/drop.
 FAKE_MYSQL='#!/bin/sh
 echo "mysql $*" >> "$HP_ROOT/calls.log"
@@ -1014,6 +1023,206 @@ test_dns_remove_restores_the_zone_when_checkzone_fails() {
   expect "registry kept" yes "$(exists "$REGISTRY/website.app.example.com")"
 }
 
+
+# ----------------------------------------------------------------------------- address binding
+
+test_managed_vhost_listens_on_the_address_of_cwps_vhost() {
+  cwp_vhost
+  ensure_web
+  expect "exit" 0 "$CODE"
+  expect "same address as CWP" "<VirtualHost 1.2.3.4:80>" "$(sed -n 2p "$VHOSTS/app.example.com.conf")"
+}
+
+test_without_cwps_vhost_the_managed_vhost_listens_on_any_address() {
+  ensure_web
+  expect "any address" "<VirtualHost *:80>" "$(sed -n 2p "$VHOSTS/app.example.com.conf")"
+}
+
+test_a_bad_address_in_cwps_vhost_falls_back_to_any_address() {
+  printf '<VirtualHost 1.2.3.4;Include/etc:80>\n\tServerName example.com\n\tDocumentRoot /home/alice/public_html\n\tSuexecUserGroup alice alice\n</VirtualHost>\n' \
+    > "$VHOSTS/example.com.conf"
+  ensure_web
+  expect "any address" "<VirtualHost *:80>" "$(sed -n 2p "$VHOSTS/app.example.com.conf")"
+}
+
+test_a_bracketed_ipv6_address_is_used() {
+  printf '<VirtualHost [2001:db8::5]:80>\n\tServerName example.com\n\tDocumentRoot /home/alice/public_html\n\tSuexecUserGroup alice alice\n</VirtualHost>\n' \
+    > "$VHOSTS/example.com.conf"
+  ensure_web
+  expect "ipv6 address" "<VirtualHost [2001:db8::5]:80>" "$(sed -n 2p "$VHOSTS/app.example.com.conf")"
+}
+
+test_an_older_managed_vhost_on_any_address_is_rendered_again() {
+  ensure_web
+  cwp_vhost
+  ensure_web
+  expect "changed" "{\"changed\":true,\"php_cli\":\"$PHP83_CLI\"}" "$RESULT"
+  expect "moved to CWP's address" "<VirtualHost 1.2.3.4:80>" "$(sed -n 2p "$VHOSTS/app.example.com.conf")"
+}
+
+# ----------------------------------------------------------------------------- TLS (CWP's acme.sh)
+
+# Issues and installs a fake certificate (host=<name>) where --cert-file, --key-file and --ca-file say.
+FAKE_ACME='#!/bin/sh
+echo "acme.sh $*" >> "$HP_ROOT/calls.log"
+case "$1" in
+  --issue)
+    if [ -e "$HP_ROOT/fail-acme" ]; then exit 1; fi
+    mkdir -p "$HP_ROOT/root/.acme.sh/cwp_certs/$3_ecc" ;;
+  --install-cert)
+    host="$3"
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --cert-file) printf "host=%s\n" "$host" > "$2" ;;
+        --key-file) echo key > "$2" ;;
+        --ca-file) echo chain > "$2" ;;
+      esac
+      shift
+    done ;;
+esac
+exit 0
+'
+CERTS=""
+KEYS=""
+
+# acme_setup: CWP's AutoSSL as it is installed: acme.sh, its certificate home, the webroot and the certificate dirs.
+acme_setup() {
+  write_executable "$R/root/.acme.sh/acme.sh" "$FAKE_ACME"
+  CERTS="$R/etc/pki/tls/certs"
+  KEYS="$R/etc/pki/tls/private"
+  mkdir -p "$R/root/.acme.sh/cwp_certs" "$R/usr/local/apache/autossl_tmp" "$CERTS" "$KEYS"
+}
+ssl_vhost() { printf '%s' "$VHOSTS/${1-app.example.com}.ssl.conf"; }
+
+test_tls_is_issued_and_an_ssl_vhost_written() {
+  acme_setup
+  cwp_vhost
+  ensure_web
+  expect "result" "0 {\"changed\":true,\"php_cli\":\"$PHP83_CLI\"}" "$CODE $RESULT"
+  local c text
+  c="$(calls)"
+  expect "issued" yes "$(contains "acme.sh --issue -d app.example.com -w $R/usr/local/apache/autossl_tmp/ --home $R/root/.acme.sh/cwp_certs --keylength ec-256" "$c")"
+  expect "not forced" no "$(contains "--force" "$c")"
+  expect "installed" yes "$(contains "--cert-file $CERTS/app.example.com.cert --key-file $KEYS/app.example.com.key --ca-file $CERTS/app.example.com.bundle --reloadcmd $R/usr/local/apache/bin/apachectl graceful" "$c")"
+  expect "key mode" 640 "$(stat -c %a "$KEYS/app.example.com.key")"
+  expect "ssl vhost marker" "$MARKER" "$(head -n 1 "$(ssl_vhost)")"
+  text="$(cat "$(ssl_vhost)")"
+  expect "on CWP's address" "<VirtualHost 1.2.3.4:443>" "$(sed -n 2p "$(ssl_vhost)")"
+  expect "ssl engine" yes "$(contains "SSLEngine on" "$text")"
+  expect "cert" yes "$(contains "SSLCertificateFile /etc/pki/tls/certs/app.example.com.cert" "$text")"
+  expect "key" yes "$(contains "SSLCertificateKeyFile /etc/pki/tls/private/app.example.com.key" "$text")"
+  expect "chain" yes "$(contains "SSLCertificateChainFile /etc/pki/tls/certs/app.example.com.bundle" "$text")"
+  expect "docroot" yes "$(contains "DocumentRoot /home/alice/sites/app/current/public" "$text")"
+  expect "suexec" yes "$(contains "SuexecUserGroup alice alice" "$text")"
+  expect "handler" yes "$(contains "proxy:unix:/opt/alt/php-fpm83/usr/var/sockets/alice.sock|fcgi://localhost" "$text")"
+  expect "registry" yes "$(contains "tls_created=1" "$(cat "$REGISTRY/website.app.example.com")")"
+  expect "http vhost kept" "<VirtualHost 1.2.3.4:80>" "$(sed -n 2p "$VHOSTS/app.example.com.conf")"
+}
+
+test_tls_uses_the_address_of_cwps_ssl_vhost() {
+  acme_setup
+  cwp_vhost
+  printf '<VirtualHost 9.8.7.6:443>\n\tServerName example.com\n\tSuexecUserGroup alice alice\n</VirtualHost>\n' > "$VHOSTS/example.com.ssl.conf"
+  ensure_web
+  expect "ssl address" "<VirtualHost 9.8.7.6:443>" "$(sed -n 2p "$(ssl_vhost)")"
+}
+
+test_tls_is_not_issued_again() {
+  acme_setup
+  ensure_web
+  local before
+  before="$(cat "$(ssl_vhost)")"
+  ensure_web
+  expect "second run" "0 {\"changed\":false,\"php_cli\":\"$PHP83_CLI\"}" "$CODE $RESULT"
+  expect "one issue" 1 "$(occurrences "acme.sh --issue" "$(calls)")"
+  expect "ssl vhost unchanged" "$before" "$(cat "$(ssl_vhost)")"
+}
+
+test_tls_failure_keeps_the_website_on_http_and_retries() {
+  acme_setup
+  touch_marker fail-acme
+  ensure_web
+  expect "exit" 0 "$CODE"
+  expect "http vhost" yes "$(isfile "$VHOSTS/app.example.com.conf")"
+  expect "no ssl vhost" no "$(exists "$(ssl_vhost)")"
+  expect "no install" no "$(contains "--install-cert" "$(calls)")"
+  expect "registry" yes "$(contains "tls_created=0" "$(cat "$REGISTRY/website.app.example.com")")"
+  rm -f "$R/fail-acme"
+  ensure_web
+  expect "retry" "0 {\"changed\":true,\"php_cli\":\"$PHP83_CLI\"}" "$CODE $RESULT"
+  expect "ssl vhost" yes "$(isfile "$(ssl_vhost)")"
+}
+
+test_tls_apache_failure_removes_the_ssl_vhost_only() {
+  acme_setup
+  ensure_web
+  rm -f "$(ssl_vhost)"
+  touch_marker fail-apache
+  ensure_web
+  expect "exit" 0 "$CODE"
+  expect "no ssl vhost" no "$(exists "$(ssl_vhost)")"
+  expect "http vhost kept" yes "$(isfile "$VHOSTS/app.example.com.conf")"
+}
+
+test_tls_expiring_own_certificate_is_issued_again() {
+  acme_setup
+  ensure_web
+  echo expiring >> "$CERTS/app.example.com.cert"
+  ensure_web
+  expect "forced issue" yes "$(contains "--keylength ec-256 --force" "$(calls)")"
+  expect "fresh cert" 0 "$(grep -c expiring "$CERTS/app.example.com.cert")"
+}
+
+test_tls_certificate_it_did_not_install_is_left_alone() {
+  acme_setup
+  printf 'host=other.example.com\n' > "$CERTS/app.example.com.cert"
+  ensure_web
+  expect "exit" 0 "$CODE"
+  expect "no acme" no "$(contains acme.sh "$(calls)")"
+  expect "cert kept" "host=other.example.com" "$(cat "$CERTS/app.example.com.cert")"
+  expect "no ssl vhost" no "$(exists "$(ssl_vhost)")"
+}
+
+test_tls_main_domain_is_left_to_cwp() {
+  acme_setup
+  cwp_vhost
+  ensure_web example.com public_html 8.3 0
+  expect "exit" 0 "$CODE"
+  expect "no acme" no "$(contains acme.sh "$(calls)")"
+  expect "no ssl vhost" no "$(exists "$(ssl_vhost example.com)")"
+}
+
+test_tls_without_acme_changes_nothing() {
+  ensure_web
+  expect "exit" 0 "$CODE"
+  expect "no ssl vhost" no "$(exists "$(ssl_vhost)")"
+}
+
+test_tls_remove_takes_back_the_certificate() {
+  acme_setup
+  printf 'host=example.com\n' > "$CERTS/example.com.cert"
+  echo key > "$KEYS/example.com.key"
+  ensure_web
+  remove_web
+  expect "removed" '0 {"changed":true}' "$CODE $RESULT"
+  expect "acme remove" yes "$(contains "acme.sh --remove -d app.example.com --home $R/root/.acme.sh/cwp_certs --ecc" "$(calls)")"
+  expect "acme home entry gone" no "$(exists "$R/root/.acme.sh/cwp_certs/app.example.com_ecc")"
+  expect "ssl vhost gone" no "$(exists "$(ssl_vhost)")"
+  expect "cert gone" no "$(exists "$CERTS/app.example.com.cert")"
+  expect "key gone" no "$(exists "$KEYS/app.example.com.key")"
+  expect "bundle gone" no "$(exists "$CERTS/app.example.com.bundle")"
+  expect "CWP's cert kept" yes "$(isfile "$CERTS/example.com.cert")"
+  expect "CWP's key kept" yes "$(isfile "$KEYS/example.com.key")"
+}
+
+test_tls_remove_without_own_certificate_calls_no_acme() {
+  acme_setup
+  touch_marker fail-acme
+  ensure_web
+  remove_web
+  expect "removed" 0 "$CODE"
+  expect "no acme remove" no "$(contains "acme.sh --remove" "$(calls)")"
+}
 
 # ----------------------------------------------------------------------------- run
 
