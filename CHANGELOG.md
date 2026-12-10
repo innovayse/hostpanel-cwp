@@ -6,6 +6,12 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.9]
+
+### Fixed
+
+- `ensure-website` asks Let's Encrypt for the certificate (`acme.sh --issue --server letsencrypt`), the CA CWP's AutoSSL uses. Without it acme.sh picks its default CA, ZeroSSL, which needs an account email first, so no certificate was issued. Rerun the install command on the server to get the fix.
+
 ## [1.4.8]
 
 ### Fixed
