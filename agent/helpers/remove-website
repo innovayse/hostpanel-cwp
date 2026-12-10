@@ -7,6 +7,7 @@
 #       For the main domain, public_html is turned back into a directory (the newest public_html.hostpanel-bak-*, or an
 #       empty one) only while it is still the symlink ensure-website made.
 #       A DNS record ensure-website added to a zone of CWP's named (registry dns_created) is removed and the zone reloaded.
+#       A certificate ensure-website issued (registry tls_created) is removed from acme.sh and its files deleted.
 #       A hostname the agent has no record of, whose vhost exists, is refused. Idempotent: nothing left to remove is
 #       a success with changed=false. Config is tested before the graceful reload and restored if a test fails.
 # Usage (root, called by hostpanel-ssh-key-agent): remove-website <account> <hostname>
@@ -110,6 +111,19 @@ if [ "$POOL_CHANGED" = 1 ] && [ -x "$ROOT$FPM_PREFIX$NN/usr/sbin/php-fpm" ] && !
   hp_die 1 "php-fpm test failed, restored"
 fi
 DIRTY=0
+# 4b. The certificate ensure-website issued (registry tls_created; never one of CWP's own, whose main domain this
+#     helper never issues for): acme.sh stops renewing it, and its files in acme.sh's home and the installed
+#     certificate, key and chain go. Its ssl vhost carries the marker and went with step 1.
+if [ "$(hp_reg_get website "$HOSTN" tls_created)" = 1 ]; then
+  if [ -x "$ACME" ] && [ -d "$ACME_HOME" ] && [ ! -L "$ACME_HOME" ]; then
+    "$ACME" --remove -d "$HOSTN" --home "$ACME_HOME" --ecc </dev/null >/dev/null 2>&1 || true
+    if [ -d "$ACME_HOME/${HOSTN}_ecc" ] && [ ! -L "$ACME_HOME/${HOSTN}_ecc" ]; then
+      rm -rf -- "${ACME_HOME:?}/${HOSTN}_ecc"
+    fi
+  fi
+  rm -f -- "$ROOT$CERT_DIR_L/$HOSTN.cert" "$ROOT$KEY_DIR_L/$HOSTN.key" "$ROOT$CERT_DIR_L/$HOSTN.bundle"
+  hp_say "certificate for $HOSTN removed"
+fi
 # 5. The document root directory (after the tests: a removed directory is not restored), only when ensure-website made it and it is empty.
 if [ "$DOCROOT_CREATED" = 1 ] && [[ "$DOCROOT" =~ $DOCROOT_RE ]]; then
   HOME_REAL="$(realpath -- "$HOME_DIR")"

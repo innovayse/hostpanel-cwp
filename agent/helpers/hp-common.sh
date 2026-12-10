@@ -19,6 +19,16 @@ NAMED_DIR="$ROOT/var/named"
 RNDC="$ROOT/usr/sbin/rndc"
 CHECKZONE="$ROOT/usr/sbin/named-checkzone"
 DNS_TAG="; #hostpanel-ssh-key-agent"
+# CWP's AutoSSL: acme.sh with its own home (root's crontab renews from it), the webroot of the global
+# /.well-known/acme-challenge alias, and where CWP installs certificates. Logical paths (no HP_ROOT) go into vhosts.
+OPENSSL="$BIN/openssl"
+ACME="$ROOT/root/.acme.sh/acme.sh"
+ACME_HOME="$ROOT/root/.acme.sh/cwp_certs"
+ACME_WEBROOT="$ROOT/usr/local/apache/autossl_tmp/"
+CERT_DIR_L="/etc/pki/tls/certs"
+KEY_DIR_L="/etc/pki/tls/private"
+# A certificate that expires within this many seconds is issued again (14 days).
+CERT_MIN_LIFE=1209600
 FPM_PREFIX="/opt/alt/php-fpm"
 CLI_PREFIX="/opt/alt/php"
 MARKER="# hostpanel-ssh-key-agent managed"
@@ -402,6 +412,31 @@ hp_is_managed() {
   first="$(head -n 1 "$1")"
   [ "$first" = "$MARKER" ] || [ "$first" = "$POOL_MARKER" ]
 }
+
+# hp_vhost_addr <file> <port>: the address of the file's first <VirtualHost ADDR:port>, so a vhost of ours is matched
+# on the same address as CWP's own (Apache 2.4 never offers a *:port vhost a connection on an address that has
+# IP-based vhosts). Only an IPv4 address, a bracketed IPv6 address or * is accepted; anything else prints nothing.
+hp_vhost_addr() {
+  local spec addr
+  [ -f "$1" ] || return 0
+  spec="$(sed -n 's/^[[:space:]]*<VirtualHost[[:space:]]\{1,\}\([^[:space:]>]\{1,\}\).*$/\1/p' "$1" | head -n 1)"
+  [ "${spec##*:}" = "$2" ] || return 0
+  addr="${spec%:*}"
+  if [[ "$addr" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || [[ "$addr" =~ ^\[[0-9A-Fa-f:.]{2,45}\]$ ]] || [ "$addr" = "*" ]; then
+    printf '%s' "$addr"
+  fi
+}
+
+# hp_cert_valid <cert> <key> <hostname>: the certificate and its key are installed, the certificate covers the hostname
+# and does not expire within CERT_MIN_LIFE.
+hp_cert_valid() {
+  [ -f "$1" ] && [ ! -L "$1" ] && [ -f "$2" ] && [ ! -L "$2" ] || return 1
+  "$OPENSSL" x509 -in "$1" -noout -checkend "$CERT_MIN_LIFE" >/dev/null 2>&1 || return 1
+  "$OPENSSL" x509 -in "$1" -noout -checkhost "$3" 2>/dev/null | grep -qxF "Hostname $3 does match certificate"
+}
+
+# hp_acme_present: CWP's AutoSSL (acme.sh and its certificate home) is installed.
+hp_acme_present() { [ -x "$ACME" ] && [ -d "$ACME_HOME" ] && [ ! -L "$ACME_HOME" ] && [ -d "$ACME_WEBROOT" ]; }
 
 # ----------------------------------------------------------------------------- databases
 MAX_DATABASES=10

@@ -11,6 +11,9 @@
 #       created for AutoSSL tokens, which the deployer links into every release.
 #       A new hostname under a zone CWP serves with its own named (/var/named/<zone>.db) gets an A (and AAAA) record
 #       at the apex addresses when the zone has no record of that name; the zone is checked and reloaded.
+#       A managed vhost listens on the address of CWP's main domain vhost. A hostname other than the main domain gets
+#       a certificate from CWP's acme.sh (AutoSSL) and a managed <host>.ssl.conf; a failed issue leaves it on http
+#       and is tried again on the next run.
 #       Idempotent. Every edited file is copied first; both configurations are tested before a graceful reload and
 #       everything is restored when a test fails.
 # Usage (root, called by hostpanel-ssh-key-agent): ensure-website <account> <hostname> <docroot> <php|""> <link_root 0|1>
@@ -256,16 +259,33 @@ if [ -n "$PHP" ] && { [ ! -e "$WEBCONF" ] || [ "$WEBCONF_CREATED" = 1 ]; }; then
   fi
 fi
 
-# 4. Vhost: a file this helper wrote is rendered again; a CWP-made one only gets (or loses) the php block.
-FILES="$(hp_vhost_files "$HOSTN")"
-[ -n "$FILES" ] || FILES="$VHOSTS/$HOSTN.conf"
-for f in $FILES; do
-  if [ ! -e "$f" ] || hp_is_managed "$f"; then
-    cat > "$WORK/vhost.base" <<VHOST
-$MARKER
-<VirtualHost *:80>
-	ServerName $HOSTN
-	DocumentRoot $DOCROOT_L
+# 4. Vhost: a file this helper wrote is rendered again (so an older render picks up fixes); a CWP-made one only gets
+#    (or loses) the php block. A managed vhost listens on the address CWP's vhost of the main domain uses, because
+#    Apache 2.4 never offers a *:port vhost a connection on an address that has IP-based vhosts: CWP's
+#    <VirtualHost IP:80> would serve the hostname instead. Without a readable address it is *.
+ADDR80="$(hp_vhost_addr "$VHOSTS/$DOMAIN.conf" 80)"; ADDR80="${ADDR80:-*}"
+ADDR443="$(hp_vhost_addr "$VHOSTS/$DOMAIN.ssl.conf" 443)"; ADDR443="${ADDR443:-$ADDR80}"
+CERT_L="$CERT_DIR_L/$HOSTN.cert"; KEY_L="$KEY_DIR_L/$HOSTN.key"; BUNDLE_L="$CERT_DIR_L/$HOSTN.bundle"
+CERT="$ROOT$CERT_L"; KEY="$ROOT$KEY_L"; BUNDLE="$ROOT$BUNDLE_L"
+TLS_CREATED="$(hp_reg_get website "$HOSTN" tls_created)"; TLS_CREATED="${TLS_CREATED:-0}"
+
+# render_vhost <file> <out>: the full content the file should have: a managed (or new) file is rendered from the
+# template of its kind (<host>.conf on :80, <host>.ssl.conf on :443 with the certificate CWP's layout keeps for the
+# hostname), a CWP-made one is kept; either way the php block is set for this run's php version.
+render_vhost() {
+  local ssl_lines="" addr="$ADDR80" port=80
+  if [ -e "$1" ] && ! hp_is_managed "$1"; then
+    cp -- "$1" "$WORK/vhost.base"
+  else
+    if [[ "$1" == *.ssl.conf ]]; then
+      addr="$ADDR443"; port=443
+      ssl_lines="$(printf '\tSSLEngine on\n\tSSLCertificateFile %s\n\tSSLCertificateKeyFile %s\n\tSSLCertificateChainFile %s' \
+        "$CERT_L" "$KEY_L" "$BUNDLE_L")"
+    fi
+    {
+      printf '%s\n<VirtualHost %s:%s>\n\tServerName %s\n\tDocumentRoot %s\n' "$MARKER" "$addr" "$port" "$HOSTN" "$DOCROOT_L"
+      [ -z "$ssl_lines" ] || printf '%s\n' "$ssl_lines"
+      cat <<VHOST
 	<IfModule mod_suexec.c>
 		SuexecUserGroup $ACCOUNT $ACCOUNT
 	</IfModule>
@@ -276,15 +296,20 @@ $MARKER
 	</Directory>
 </VirtualHost>
 VHOST
-  else
-    cp -- "$f" "$WORK/vhost.base"
+    } > "$WORK/vhost.base"
   fi
   hp_strip_handler "$WORK/vhost.base" > "$WORK/vhost.stripped"
   if [ -n "$SOCK" ] && ! grep -qF -- "$SOCK" "$WORK/vhost.stripped"; then
-    hp_insert_handler "$SOCK" < "$WORK/vhost.stripped" > "$WORK/vhost.final"
+    hp_insert_handler "$SOCK" < "$WORK/vhost.stripped" > "$2"
   else
-    cp -- "$WORK/vhost.stripped" "$WORK/vhost.final"
+    cp -- "$WORK/vhost.stripped" "$2"
   fi
+}
+
+FILES="$(hp_vhost_files "$HOSTN")"
+[ -n "$FILES" ] || FILES="$VHOSTS/$HOSTN.conf"
+for f in $FILES; do
+  render_vhost "$f" "$WORK/vhost.final"
   if hp_replace "$WORK/vhost.final" "$f"; then
     chmod 644 "$f"
     VHOST_CHANGED=1; CHANGED=1
@@ -334,9 +359,13 @@ if [ -n "$PHP" ] && [ "$POOL_CHANGED" = 1 ] && ! hp_fpm_test "$NN"; then
   hp_die 1 "php-fpm $PHP test failed, restored"
 fi
 DIRTY=0
-hp_reg_write website "$HOSTN" "docroot=$DOCROOT" "php=$NN" "link_root=$LINK" \
-  "docroot_created=$DOCROOT_CREATED" "webconf_created=$WEBCONF_CREATED" "main_link=$MAIN_LINK" \
-  "public_html_backup=$PH_BACKUP" "well_known_created=$WELL_KNOWN_CREATED" "dns_created=$DNS_CREATED" "dns_zone=$DNS_ZONE"
+save_registry() {
+  hp_reg_write website "$HOSTN" "docroot=$DOCROOT" "php=$NN" "link_root=$LINK" \
+    "docroot_created=$DOCROOT_CREATED" "webconf_created=$WEBCONF_CREATED" "main_link=$MAIN_LINK" \
+    "public_html_backup=$PH_BACKUP" "well_known_created=$WELL_KNOWN_CREATED" "dns_created=$DNS_CREATED" "dns_zone=$DNS_ZONE" \
+    "tls_created=$TLS_CREATED"
+}
+save_registry
 if [ "$POOL_CHANGED" = 1 ]; then
   "$BIN/systemctl" reload "php-fpm$NN"
   hp_say "php-fpm$NN reloaded"
@@ -348,6 +377,64 @@ fi
 if [ "$ZONE_CHANGED" = 1 ]; then
   hp_zone_reload "$DNS_ZONE"
   hp_say "named zone $DNS_ZONE reloaded"
+fi
+
+# 6. TLS for a hostname other than the main domain (CWP's AutoSSL covers that one): with CWP's acme.sh and its
+#    certificate home, a hostname without a valid certificate (one that covers it and does not expire within
+#    CERT_MIN_LIFE) gets one from the HTTP-01 webroot CWP aliases for every vhost, installed where CWP keeps its
+#    certificates; root's acme.sh cron renews it from the same home. Then a managed <host>.ssl.conf is written. A
+#    failed issue (DNS not there yet, a rate limit) leaves the website on http and is tried again on the next run; it
+#    never fails the call. A certificate file this helper did not install is never replaced, and a CWP-made ssl vhost
+#    is left alone.
+SSL_VHOST="$VHOSTS/$HOSTN.ssl.conf"
+if [ "$HOSTN" != "$DOMAIN" ] && hp_acme_present && { [ ! -e "$SSL_VHOST" ] || hp_is_managed "$SSL_VHOST"; }; then
+  CERT_OK=0
+  if hp_cert_valid "$CERT" "$KEY" "$HOSTN"; then
+    CERT_OK=1
+  elif [ "$TLS_CREATED" != 1 ] && { [ -e "$CERT" ] || [ -L "$CERT" ] || [ -e "$KEY" ] || [ -L "$KEY" ] || [ -e "$BUNDLE" ] || [ -L "$BUNDLE" ]; }; then
+    hp_say "a certificate for $HOSTN exists that this helper did not install, tls left alone"
+  else
+    FORCE=()
+    [ "$TLS_CREATED" != 1 ] || FORCE=(--force)
+    ISSUE_RC=0
+    "$ACME" --issue -d "$HOSTN" -w "$ACME_WEBROOT" --home "$ACME_HOME" --keylength ec-256 ${FORCE[@]+"${FORCE[@]}"} \
+      </dev/null >/dev/null 2>&1 || ISSUE_RC=$?
+    # acme.sh exits 2 when the certificate in its home is still valid and needs no new issue.
+    if [ "$ISSUE_RC" = 0 ] || [ "$ISSUE_RC" = 2 ]; then
+      TLS_CREATED=1
+      save_registry
+      if "$ACME" --install-cert -d "$HOSTN" --ecc --home "$ACME_HOME" --cert-file "$CERT" --key-file "$KEY" \
+        --ca-file "$BUNDLE" --reloadcmd "$APACHECTL graceful" </dev/null >/dev/null 2>&1 \
+        && [ -f "$KEY" ] && [ ! -L "$KEY" ]; then
+        "$BIN/chown" root:root "$KEY"
+        chmod 640 "$KEY"
+        CHANGED=1
+        hp_say "certificate for $HOSTN issued"
+        if hp_cert_valid "$CERT" "$KEY" "$HOSTN"; then
+          CERT_OK=1
+        else
+          hp_say "the installed certificate for $HOSTN is not valid for it, http only"
+        fi
+      else
+        hp_say "installing the certificate for $HOSTN failed, http only, tried again next run"
+      fi
+    else
+      hp_say "issuing a certificate for $HOSTN failed (acme.sh exit $ISSUE_RC), http only, tried again next run"
+    fi
+  fi
+  if [ "$CERT_OK" = 1 ] && [ ! -e "$SSL_VHOST" ]; then
+    render_vhost "$SSL_VHOST" "$WORK/ssl.final"
+    cat -- "$WORK/ssl.final" > "$SSL_VHOST"
+    chmod 644 "$SSL_VHOST"
+    if hp_apache_test; then
+      "$APACHECTL" graceful
+      CHANGED=1
+      hp_say "vhost $(basename "$SSL_VHOST") written, apache graceful"
+    else
+      rm -f -- "$SSL_VHOST"
+      hp_say "apachectl -t failed with $(basename "$SSL_VHOST"), removed, http only"
+    fi
+  fi
 fi
 
 if [ "$CHANGED" = 1 ]; then

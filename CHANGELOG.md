@@ -6,6 +6,16 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.7]
+
+### Fixed
+
+- A vhost `ensure-website` writes for a new hostname now listens on the address CWP's vhost of the account's main domain uses (the first `<VirtualHost ADDR:80>` of `/usr/local/apache/conf.d/vhosts/<domain>.conf`, for example `5.189.134.7`), where it used `*:80`. Apache 2.4 never offers a `*:80` vhost a connection on an address that has IP-based vhosts, so CWP's default vhost answered the new hostname with the wrong site. Only an IPv4 address, a bracketed IPv6 address or `*` is taken; anything else, or no main domain vhost, falls back to `*`. A vhost written by an earlier version is rendered again on the next `ensure-website` call.
+
+### Added
+
+- `ensure-website` gets a TLS certificate for a new hostname (never for the main domain, which CWP's AutoSSL covers) from CWP's own acme.sh: `/root/.acme.sh/acme.sh --issue -d <host> -w /usr/local/apache/autossl_tmp/ --home /root/.acme.sh/cwp_certs --keylength ec-256`, installed as CWP installs its certificates (`/etc/pki/tls/certs/<host>.cert`, chain `/etc/pki/tls/certs/<host>.bundle`, key `/etc/pki/tls/private/<host>.key`, root:root 0640) with an Apache graceful as the reload command, so root's acme.sh cron renews it. A managed `<host>.ssl.conf` then serves the same document root, suexec user and PHP handler on `<address>:443` (the address of CWP's `<domain>.ssl.conf`, or the :80 one). It is issued only when no valid certificate covering the hostname (not expiring within 14 days) is installed; a certificate file the helper did not install is never replaced, and a CWP-made ssl vhost is left alone. A failed issue (DNS not propagated yet, a rate limit) never fails the call: the website stays on http and the next `ensure-website` call tries again. The registry notes `tls_created=1`; `remove-website` then removes the ssl vhost, runs `acme.sh --remove -d <host> --ecc` and deletes the certificate, key and chain it installed, never CWP's own. Servers without CWP's acme.sh are left alone. Rerun the install command on the server to get the fix.
+
 ## [1.4.6]
 
 ### Fixed
