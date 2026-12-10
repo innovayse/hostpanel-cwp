@@ -397,7 +397,7 @@ if [ "$HOSTN" != "$DOMAIN" ] && hp_acme_present && { [ ! -e "$SSL_VHOST" ] || hp
     FORCE=()
     [ "$TLS_CREATED" != 1 ] || FORCE=(--force)
     ISSUE_RC=0
-    "$ACME" --issue -d "$HOSTN" -w "$ACME_WEBROOT" --home "$ACME_HOME" --keylength ec-256 ${FORCE[@]+"${FORCE[@]}"} \
+    "$ACME" --issue -d "$HOSTN" -w "$ACME_WEBROOT" --home "$ACME_HOME" --keylength ec-384 ${FORCE[@]+"${FORCE[@]}"} \
       </dev/null >/dev/null 2>&1 || ISSUE_RC=$?
     # acme.sh exits 2 when the certificate in its home is still valid and needs no new issue.
     if [ "$ISSUE_RC" = 0 ] || [ "$ISSUE_RC" = 2 ]; then
