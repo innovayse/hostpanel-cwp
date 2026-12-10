@@ -6,6 +6,12 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.8]
+
+### Fixed
+
+- `ensure-website` asks acme.sh for an `ec-384` key (`--keylength ec-384`), where 1.4.7 asked for `ec-256`: current acme.sh refuses `ec-256` without `--force`, so no certificate was ever issued and the new hostname stayed on http. The key is still ECC, so renewal by CWP's acme.sh cron and `acme.sh --remove --ecc` are unchanged. Rerun the install command on the server to get the fix.
+
 ## [1.4.7]
 
 ### Fixed
