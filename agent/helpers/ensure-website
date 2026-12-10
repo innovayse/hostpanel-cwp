@@ -9,6 +9,8 @@
 #       For the main domain with another docroot, public_html becomes a symlink to the docroot: a public_html holding
 #       only CWP's placeholder is moved to public_html.hostpanel-bak-<UTC time>, and <first docroot dir>/.well-known is
 #       created for AutoSSL tokens, which the deployer links into every release.
+#       A new hostname under a zone CWP serves with its own named (/var/named/<zone>.db) gets an A (and AAAA) record
+#       at the apex addresses when the zone has no record of that name; the zone is checked and reloaded.
 #       Idempotent. Every edited file is copied first; both configurations are tested before a graceful reload and
 #       everything is restored when a test fails.
 # Usage (root, called by hostpanel-ssh-key-agent): ensure-website <account> <hostname> <docroot> <php|""> <link_root 0|1>
@@ -290,6 +292,40 @@ VHOST
   fi
 done
 
+# 4b. DNS: CWP serves its own zones with named. A new hostname under a zone of the account (the longest whose
+#     /var/named/<zone>.db exists) gets an A record (and AAAA when the apex has one) at the apex's addresses, as CWP adds
+#     one for a subdomain, unless the zone already has a record of that name. The line carries DNS_TAG and the
+#     hostname, the serial is raised, named-checkzone must pass, and only that zone is reloaded. No zone or no named:
+#     the DNS is elsewhere and is left alone.
+DNS_CREATED="$(hp_reg_get website "$HOSTN" dns_created)"; DNS_CREATED="${DNS_CREATED:-0}"
+DNS_ZONE="$(hp_reg_get website "$HOSTN" dns_zone)"
+ZONE_CHANGED=0
+if [ "$DNS_CREATED" != 1 ] && hp_dns_present; then
+  ZONE="$(hp_dns_zone "$HOSTN" "$DOMAIN")"
+  if [ -n "$ZONE" ]; then
+    ZONE_FILE="$NAMED_DIR/$ZONE.db"
+    REL="${HOSTN%."$ZONE"}"
+    if ! hp_zone_has_name "$ZONE_FILE" "$ZONE" "$REL"; then
+      cp -- "$ZONE_FILE" "$WORK/zone.add"
+      [ -z "$(tail -c 1 "$WORK/zone.add")" ] || echo >> "$WORK/zone.add"
+      ADDED=0
+      for type in A AAAA; do
+        for addr in $(hp_zone_apex "$ZONE_FILE" "$ZONE" "$type"); do
+          printf '%s 14400 IN %s %s %s %s\n' "$REL" "$type" "$addr" "$DNS_TAG" "$HOSTN" >> "$WORK/zone.add"
+          ADDED=1
+        done
+      done
+      if [ "$ADDED" = 1 ]; then
+        hp_zone_bump_serial "$WORK/zone.add" "$WORK/zone.final" || hp_die 1 "no SOA serial in $ZONE.db"
+        hp_replace "$WORK/zone.final" "$ZONE_FILE" || true
+        hp_zone_test "$ZONE" "$ZONE_FILE" || hp_die 1 "named-checkzone $ZONE failed, restored"
+        DNS_CREATED=1; DNS_ZONE="$ZONE"; ZONE_CHANGED=1; CHANGED=1
+        hp_say "dns record $REL added to $ZONE"
+      fi
+    fi
+  fi
+fi
+
 # 5. Both configurations must pass before anything is reloaded; a failure restores every edited file.
 if [ "$VHOST_CHANGED" = 1 ] && ! hp_apache_test; then
   hp_die 1 "apachectl -t failed, restored"
@@ -300,7 +336,7 @@ fi
 DIRTY=0
 hp_reg_write website "$HOSTN" "docroot=$DOCROOT" "php=$NN" "link_root=$LINK" \
   "docroot_created=$DOCROOT_CREATED" "webconf_created=$WEBCONF_CREATED" "main_link=$MAIN_LINK" \
-  "public_html_backup=$PH_BACKUP" "well_known_created=$WELL_KNOWN_CREATED"
+  "public_html_backup=$PH_BACKUP" "well_known_created=$WELL_KNOWN_CREATED" "dns_created=$DNS_CREATED" "dns_zone=$DNS_ZONE"
 if [ "$POOL_CHANGED" = 1 ]; then
   "$BIN/systemctl" reload "php-fpm$NN"
   hp_say "php-fpm$NN reloaded"
@@ -308,6 +344,10 @@ fi
 if [ "$VHOST_CHANGED" = 1 ]; then
   "$APACHECTL" graceful
   hp_say "apache graceful"
+fi
+if [ "$ZONE_CHANGED" = 1 ]; then
+  hp_zone_reload "$DNS_ZONE"
+  hp_say "named zone $DNS_ZONE reloaded"
 fi
 
 if [ "$CHANGED" = 1 ]; then

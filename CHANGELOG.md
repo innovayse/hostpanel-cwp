@@ -6,6 +6,12 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.6]
+
+### Fixed
+
+- `ensure-website` now adds a DNS record for a new hostname under a zone that CWP serves with its own named (`/var/named/<zone>.db`), as CWP does for a subdomain. Without it a preview hostname such as `preview.<domain>` answered NXDOMAIN, the AI Sites deployer's health check failed and the deploy was rolled back. The record (`<name> 14400 IN A <apex address> ; #hostpanel-ssh-key-agent <hostname>`, plus `AAAA` when the apex has one) is added only when the zone has no record of that name; the SOA serial is raised (`YYYYMMDDnn`), the zone passes `named-checkzone` and only it is reloaded with `rndc reload <zone>`, and a failed check restores everything. `remove-website` removes only the record it added. Servers without named or without a matching zone are left alone. Rerun the install command on the server to get the fix.
+
 ## [1.4.5]
 
 ### Fixed
