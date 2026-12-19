@@ -44,6 +44,9 @@ CWP_ACCOUNT_TPL="$ROOT/usr/local/cwpsrv/htdocs/resources/admin/tpl/new_account_t
 # The name a placeholder public_html is moved to when the main domain is pointed at another document root.
 PUBLIC_HTML_BAK="public_html.hostpanel-bak-"
 
+# The agent's configuration. The helpers read one key of it, shared_zones (hp_shared_zones), and nothing else.
+AGENT_CONF="$ROOT/etc/hostpanel-ssh-key-agent/agent.conf"
+
 ACCOUNT_RE='^[a-z][a-z0-9]{1,15}$'
 HOSTNAME_RE='^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'
 DOCROOT_RE='^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}){0,5}$'
@@ -81,6 +84,51 @@ hp_require_account() {
   HOME_L="/home/$ACCOUNT"
   HOME_DIR="$ROOT$HOME_L"
   [ -d "$HOME_DIR" ] && [ ! -L "$HOME_DIR" ] || hp_die "$EXIT_NOT_OWNED" "no home for $ACCOUNT"
+}
+
+# hp_shared_zones: the zones of shared_zones in agent.conf, one per line, lower case. A zone is a parent domain under
+# which HostPanel gives several services one label each (intera.sites.example.com) and names a service's companion
+# sites <label>-<suffix> beside it (intera-stage.sites.example.com). Strict: only a `shared_zones = a,b` line of the
+# [agent] section counts, every entry must be a hostname (anything else is skipped), and the file is used only when it
+# is a regular file, not a link, not writable by group or others and, on a real server, owned by root. Prints nothing
+# when the key is missing or empty, so a server without it behaves as before.
+hp_shared_zones() {
+  local conf="$AGENT_CONF" value zone
+  [ -f "$conf" ] && [ ! -L "$conf" ] || return 0
+  [ -n "$ROOT" ] || [ "$(stat -c '%u' -- "$conf")" = 0 ] || return 0
+  [ $(( 8#$(stat -c '%a' -- "$conf") & 8#022 )) -eq 0 ] || return 0
+  value="$(awk '
+    { sub(/\r$/, "") }
+    /^[[:space:]]*\[/ { t = $0; gsub(/[[:space:]]/, "", t); section = t; next }
+    section == "[agent]" && /^[[:space:]]*shared_zones[[:space:]]*=/ { sub(/^[^=]*=/, ""); print; exit }' "$conf")"
+  local IFS=,
+  for zone in $value; do
+    zone="${zone#"${zone%%[![:space:]]*}"}"; zone="${zone%"${zone##*[![:space:]]}"}"
+    zone="${zone,,}"
+    if [[ "$zone" =~ $HOSTNAME_RE ]]; then
+      printf '%s\n' "$zone"
+    elif [ -n "$zone" ]; then
+      echo "shared_zones entry skipped, not a hostname" >&2
+    fi
+  done
+}
+
+# hp_is_shared_zone_companion <hostname> <domain>: true when both are exactly one label under the same configured shared
+# zone and one label is the other's followed by "-" and [a-z0-9]+, the name HostPanel gives a service's companion site
+# (intera-stage.<zone> beside intera.<zone>). Both arguments are validated hostnames.
+hp_is_shared_zone_companion() {
+  local host="$1" domain="$2" zone a b
+  while IFS= read -r zone; do
+    [ -n "$zone" ] || continue
+    [[ "$host" == *".$zone" ]] && [[ "$domain" == *".$zone" ]] || continue
+    a="${host%".$zone"}"; b="${domain%".$zone"}"
+    [[ "$a" != *.* ]] && [[ "$b" != *.* ]] && [ "$a" != "$b" ] || continue
+    if { [[ "$a" == "$b"-* ]] && [[ "${a#"$b"-}" =~ ^[a-z0-9]+$ ]]; } \
+      || { [[ "$b" == "$a"-* ]] && [[ "${b#"$a"-}" =~ ^[a-z0-9]+$ ]]; }; then
+      return 0
+    fi
+  done < <(hp_shared_zones)
+  return 1
 }
 
 # hp_mysql <sql...>: runs one statement as the MySQL administrator (root's client file, the one CWP itself uses).

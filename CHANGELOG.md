@@ -6,6 +6,10 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `ensure-website` and `remove-website` accept a companion site beside the account's domain under a shared zone listed in `shared_zones` of `agent.conf` (`intera-stage.sites.example.com` for the domain `intera.sites.example.com`, or the reverse), so the stage site HostPanel names under a shared zone can be made on the account. The key is read only from a root-owned file not writable by group or others; without it the helper behaves as before. Set `shared_zones` on the server and rerun the install command to get the helpers.
+
 ## [1.4.10]
 
 ### Fixed
