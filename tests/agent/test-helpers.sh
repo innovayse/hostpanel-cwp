@@ -446,6 +446,82 @@ test_foreign_hostnames_are_refused() {
   expect "own subdomain" 0 "$CODE"
 }
 
+# ----------------------------------------------------------------------------- shared zones (companion sites)
+
+# shared_zones_conf <value> [mode]: alice's domain becomes intera.sites.example.com and agent.conf lists the zones.
+shared_zones_conf() {
+  echo "intera.sites.example.com" > "$R/mysql/domain.alice"
+  mkdir -p "$R/etc/hostpanel-ssh-key-agent"
+  printf '[agent]\nprovider = cwp\nshared_zones = %s\n' "$1" > "$R/etc/hostpanel-ssh-key-agent/agent.conf"
+  chmod "${2-644}" "$R/etc/hostpanel-ssh-key-agent/agent.conf"
+}
+
+test_a_companion_beside_the_domain_in_a_shared_zone_is_allowed() {
+  shared_zones_conf "other.org, sites.example.com"
+  ensure_web intera-stage.sites.example.com sites/stage/current/public
+  expect "stage companion" 0 "$CODE"
+  expect "own vhost" "$MARKER" "$(head -n 1 "$VHOSTS/intera-stage.sites.example.com.conf")"
+  ensure_web intera-pr42.sites.example.com sites/pr/current/public
+  expect "digits suffix" 0 "$CODE"
+  remove_web intera-stage.sites.example.com
+  expect "remove companion" '0 {"changed":true}' "$CODE $RESULT"
+  expect "vhost gone" no "$(exists "$VHOSTS/intera-stage.sites.example.com.conf")"
+}
+
+test_the_main_domain_beside_a_companion_account_is_allowed() {
+  shared_zones_conf "sites.example.com"
+  echo "intera-stage.sites.example.com" > "$R/mysql/domain.alice"
+  ensure_web intera.sites.example.com sites/live/current/public
+  expect "live beside stage" 0 "$CODE"
+}
+
+test_names_that_are_not_companions_in_a_shared_zone_are_refused() {
+  shared_zones_conf "sites.example.com"
+  local hostname
+  for hostname in intera-.sites.example.com intera-Stage.sites.example.com; do
+    ensure_web "$hostname"
+    expect "not a hostname $hostname" "$EXIT_BAD_ARGS" "$CODE"
+  done
+  for hostname in other.sites.example.com interastage.sites.example.com \
+    intera-stage-x.sites.example.com a.intera-stage.sites.example.com \
+    intera-stage.other.example.com intera-stage.example.com inter-stage.sites.example.com; do
+    ensure_web "$hostname"
+    expect "refused $hostname" "$EXIT_NOT_OWNED" "$CODE"
+  done
+  expect "no vhost" "" "$(listdir "$VHOSTS")"
+}
+
+test_a_companion_is_refused_without_shared_zones() {
+  shared_zones_conf ""
+  ensure_web intera-stage.sites.example.com
+  expect "empty key" "$EXIT_NOT_OWNED" "$CODE"
+  rm "$R/etc/hostpanel-ssh-key-agent/agent.conf"
+  ensure_web intera-stage.sites.example.com
+  expect "no agent.conf" "$EXIT_NOT_OWNED" "$CODE"
+  shared_zones_conf "example.com"
+  ensure_web intera-stage.sites.example.com
+  expect "two labels under the zone" "$EXIT_NOT_OWNED" "$CODE"
+  shared_zones_conf "sites.example.com" 666
+  ensure_web intera-stage.sites.example.com
+  expect "world-writable agent.conf ignored" "$EXIT_NOT_OWNED" "$CODE"
+  shared_zones_conf "sites.example.com/x,sites..example.com"
+  ensure_web intera-stage.sites.example.com
+  expect "bad entries skipped" "$EXIT_NOT_OWNED" "$CODE"
+  printf '[other]\nshared_zones = sites.example.com\n' > "$R/etc/hostpanel-ssh-key-agent/agent.conf"
+  ensure_web intera-stage.sites.example.com
+  expect "other section ignored" "$EXIT_NOT_OWNED" "$CODE"
+  expect "no vhost" "" "$(listdir "$VHOSTS")"
+}
+
+test_tls_is_issued_for_a_companion() {
+  acme_setup
+  shared_zones_conf "sites.example.com"
+  ensure_web intera-stage.sites.example.com sites/stage/current/public
+  expect "exit" 0 "$CODE"
+  expect "issued" yes "$(contains "acme.sh --issue --server letsencrypt -d intera-stage.sites.example.com" "$(calls)")"
+  expect "ssl vhost" yes "$(isfile "$(ssl_vhost intera-stage.sites.example.com)")"
+}
+
 test_docroot_cannot_leave_the_home_through_a_symlink() {
   ln -s /etc "$HOME_A/out"
   ensure_web app.example.com out/site

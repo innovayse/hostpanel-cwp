@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # What: makes ONE website of ONE CWP hosting account serve its document root (agent op ensure-website).
-#       The hostname must be the account's own CWP domain or a subdomain of it. The docroot directory is created owned by
+#       The hostname must be the account's own CWP domain or a subdomain of it, or, under a zone listed in shared_zones
+#       of agent.conf, a companion beside it (intera-stage.<zone> for the domain intera.<zone>, or the reverse). The docroot directory is created owned by
 #       the account (group nobody, setgid, so Apache can read static files). With a php version the account gets a
 #       php-fpm pool for it and the vhost a marked handler block; with link_root the pool also gets the lines a
 #       symlink switch behind Apache needs, and the docroot's parent directory is the symlink the deployer switches (the
@@ -37,10 +38,13 @@ hp_require_account "$1"
 [[ "$LINK" =~ ^[01]$ ]] || hp_die "$EXIT_BAD_ARGS" "bad link_root"
 [ "$LINK" = 0 ] || [ -n "$PHP" ] || hp_die "$EXIT_BAD_ARGS" "link_root needs a php version"
 
-# The hostname is the account's CWP domain or a subdomain of it, never anything else.
+# The hostname is the account's CWP domain or a subdomain of it, or its companion beside it under a configured shared
+# zone (see hp_is_shared_zone_companion), never anything else. A companion is not the main domain, so it gets its own
+# managed vhost and certificate like a subdomain.
 DOMAIN="$(hp_mysql -e "SELECT domain FROM root_cwp.user WHERE username='$ACCOUNT'" </dev/null)" || hp_die 1 "cwp lookup failed"
 [[ "$DOMAIN" =~ $HOSTNAME_RE ]] || hp_die "$EXIT_NOT_OWNED" "no domain for $ACCOUNT"
-{ [ "$HOSTN" = "$DOMAIN" ] || [[ "$HOSTN" == *".$DOMAIN" ]]; } || hp_die "$EXIT_NOT_OWNED" "$HOSTN is not a domain of $ACCOUNT"
+{ [ "$HOSTN" = "$DOMAIN" ] || [[ "$HOSTN" == *".$DOMAIN" ]] || hp_is_shared_zone_companion "$HOSTN" "$DOMAIN"; } \
+  || hp_die "$EXIT_NOT_OWNED" "$HOSTN is not a domain of $ACCOUNT"
 
 # The document root resolves inside the home and never into .ssh or .conf (a symlink cannot lead out either).
 HOME_REAL="$(realpath -- "$HOME_DIR")"
