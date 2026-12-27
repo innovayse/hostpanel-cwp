@@ -28,8 +28,15 @@ internal sealed class CwpApiClient : ICwpApi
     /// <summary>The largest answer the plugin reads, in bytes; a list of sessions stays well below it.</summary>
     private const int MaxBodyBytes = 8 * 1024 * 1024;
 
-    /// <summary>How long one call may take, from the first byte sent to the last byte of the answer read.</summary>
+    /// <summary>How long the panel may take to answer an ordinary call, and then to send the body.</summary>
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// How long the panel may take to answer a create. It sets up the home directory, the web server, mail and the certificate
+    /// before it answers, which regularly takes longer than an ordinary call. Shorter than the 120 seconds the host allows a
+    /// create, so the plugin's own fault reaches the host.
+    /// </summary>
+    private static readonly TimeSpan CreateTimeout = TimeSpan.FromSeconds(110);
 
     /// <summary>
     /// How many hours a sign-in session stays valid. The panel counts the timer in hours and keeps a session for 15 hours when
@@ -79,7 +86,8 @@ internal sealed class CwpApiClient : ICwpApi
                 AutoSsl = account.AutoSsl,
                 Backup = account.Backup,
             },
-            ct);
+            ct,
+            CreateTimeout);
     }
 
     /// <inheritdoc/>
@@ -293,6 +301,7 @@ internal sealed class CwpApiClient : ICwpApi
     /// <param name="path">The path of the endpoint, appended to the API address.</param>
     /// <param name="form">The form fields.</param>
     /// <param name="ct">Cancellation token.</param>
+    /// <param name="answerTimeout">How long the panel may take to answer, or <see langword="null"/> for <see cref="RequestTimeout"/>.</param>
     /// <returns>Whether the panel accepted, refused, or refused the API key itself.</returns>
     /// <exception cref="HttpRequestException">The request failed or the panel answered an error status.</exception>
     /// <exception cref="InvalidOperationException">The answer was empty or was not the panel's API.</exception>
@@ -300,9 +309,10 @@ internal sealed class CwpApiClient : ICwpApi
         CwpConnection connection,
         string path,
         CwpAccountForm form,
-        CancellationToken ct)
+        CancellationToken ct,
+        TimeSpan? answerTimeout = null)
     {
-        var reply = await PostAsync(connection, path, form, ct);
+        var reply = await PostAsync(connection, path, form, ct, answerTimeout);
         if (reply.AccessRefused)
         {
             // Already logged once by PostAsync, with the panel's message.
@@ -339,6 +349,7 @@ internal sealed class CwpApiClient : ICwpApi
     /// <param name="path">The path of the endpoint, appended to the API address; the address is never logged.</param>
     /// <param name="form">The form fields.</param>
     /// <param name="ct">Cancellation token.</param>
+    /// <param name="answerTimeout">How long the panel may take to answer, or <see langword="null"/> for <see cref="RequestTimeout"/>.</param>
     /// <returns>The response body, and whether the panel refused the key.</returns>
     /// <exception cref="HttpRequestException">The request failed, timed out or the panel answered an error.</exception>
     /// <exception cref="InvalidOperationException">The answer came from another host or was over the limit.</exception>
@@ -346,7 +357,8 @@ internal sealed class CwpApiClient : ICwpApi
         CwpConnection connection,
         string path,
         CwpAccountForm form,
-        CancellationToken ct)
+        CancellationToken ct,
+        TimeSpan? answerTimeout = null)
     {
         // The client is not disposed: the host owns the connection pool behind it. It is asked for with the server, so
         // the operator's "accept a self signed certificate" setting applies to this panel.
@@ -356,7 +368,7 @@ internal sealed class CwpApiClient : ICwpApi
         using var request = new HttpRequestMessage(HttpMethod.Post, address) { Content = content };
         try
         {
-            using var response = await _http.SendAsync(client, request, RequestTimeout, ct);
+            using var response = await _http.SendAsync(client, request, answerTimeout ?? RequestTimeout, ct);
             PluginHttp.EnsureFinalHost(response, address);
             if (!CwpReplyReader.IsAccessStatus(response.StatusCode))
             {
