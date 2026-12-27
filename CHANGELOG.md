@@ -6,6 +6,8 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.5.1]
+
 ### Fixed
 
 - Creating an account waits up to 110 seconds for the panel instead of 30. On a server that takes longer than 30 seconds the account was made, but the setup answered that it could not be confirmed and had to be repeated. Needs HostPanel 0.16.2 or later to take effect; an older host still ends the call after 30 seconds.
